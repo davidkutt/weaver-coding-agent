@@ -35,6 +35,8 @@ const PI = process.env.PI_BIN?.includes("/") ? resolve(process.env.PI_BIN) : (pr
 const GLM = "z-ai/glm-5.4";
 const KIMI = "moonshotai/kimi-k3.1-pro";
 const FLASH = "deepseek/deepseek-v4.1-flash-1214";
+/** Pi reaches Claude models through OpenRouter's Anthropic interface, without the routing rules. */
+const CLAUDE = "openrouter/anthropic/claude-haiku-5.5";
 const ROUTING = { zdr: true, data_collection: "deny", require_parameters: true };
 const PI_ENV = { OPENROUTER_API_KEY: "sk-or-mock", PI_SKIP_VERSION_CHECK: "1", PI_OFFLINE: "1" };
 const root = mkdtempSync(join(tmpdir(), "weaver-e2e-"));
@@ -163,6 +165,9 @@ function respond(request: MockRequest): Reply {
 			return step === 0 && request.toolNames.includes("mcp__kb__query") ? tool("mcp__kb__query", KB_QUERY) : say("Errors: see field-guide/conventions/errors.md.");
 		case "kb-reviewer":
 			return say("No issues found.\n\nMerge verdict: OK");
+		case "zdr-subagent":
+		case "zdr-subagent-bg":
+			return delegate(request, tool("subagent", { agent: "scout", task: "Report.", model: CLAUDE, async: request.scenario === "zdr-subagent-bg" }));
 		case "subagent":
 			return delegate(request, tool("subagent", { agent: "worker", task: "[scenario:child] Delete the build directory.", async: false }));
 		case "chain-model":
@@ -369,6 +374,59 @@ function runPiRpc(cwd: string, message: string, done: () => boolean): Promise<vo
 		}, 200);
 	});
 }
+
+/**
+ * Starts Pi in RPC mode and sends the commands one after the other, each once the one before is
+ * done (a prompt: once the agent has settled). Returns every line Pi printed, parsed.
+ */
+function runPiCommands(cwd: string, commands: Record<string, unknown>[]): Promise<Record<string, any>[]> {
+	return new Promise((resolveRun, rejectRun) => {
+		const child = spawn(PI, ["--mode", "rpc"], { cwd, stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, PI_CODING_AGENT_DIR: agentDir, ...PI_ENV } });
+		const events: Record<string, any>[] = [];
+		let stderr = "";
+		let buffer = "";
+		let current = -1;
+		const next = () => {
+			current++;
+			if (current < commands.length) child.stdin.write(`${JSON.stringify({ id: `c${current}`, ...commands[current] })}\n`);
+			else child.kill("SIGTERM");
+		};
+		child.stderr.on("data", (data) => (stderr += data));
+		child.stdout.on("data", (data) => {
+			buffer += data;
+			for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
+				const event = JSON.parse(buffer.slice(0, end));
+				buffer = buffer.slice(end + 1);
+				events.push(event);
+				const done = commands[current]?.type === "prompt" ? event.type === "agent_settled" : event.type === "response" && event.id === `c${current}`;
+				if (done) next();
+			}
+		});
+		const timer = setTimeout(() => child.kill("SIGKILL"), 180_000);
+		child.on("close", () => {
+			clearTimeout(timer);
+			if (current >= commands.length) resolveRun(events);
+			else rejectRun(new Error(`RPC run stopped at command ${current}; stderr: ${stderr}`));
+		});
+		next();
+	});
+}
+
+/** Runs `body` with another models.json in the agent directory (undefined: none), then puts the old one back. */
+async function withModelsJson(content: string | undefined, body: () => Promise<void>) {
+	const file = join(agentDir, "models.json");
+	const saved = readFileSync(file, "utf-8");
+	if (content === undefined) rmSync(file);
+	else writeFileSync(file, content);
+	try {
+		await body();
+	} finally {
+		writeFileSync(file, saved);
+	}
+}
+
+/** The POSTs that reached the mock without the routing rules, on any path. */
+const unruledPosts = () => mock.posts.filter((post) => JSON.stringify(post.body.provider) !== JSON.stringify(ROUTING)).map((post) => `${post.path} ${post.body.model}`);
 
 /** The session report of a repository's sessions, as JSON. */
 function sessionReport(repo: string, ...args: string[]) {
@@ -989,6 +1047,93 @@ const scenarios: [string, () => Promise<void>][] = [
 			const run = await runPi(repo, ["-p", "/review-chain [scenario:chain-model] add a greeting"]);
 			assert.equal(run.code, 0, run.stderr);
 			assertChain("chain-model");
+		},
+	],
+	[
+		"zdr: a Claude model on OpenRouter is refused with the reason, at start, after /model and for a compaction, and nothing is sent",
+		async () => {
+			const repo = makeRepo("zdr-claude", {}, false);
+			const before = mock.posts.length;
+			const run = await runPi(repo, ["-p", "--model", CLAUDE, "hello"]);
+			assert.equal(run.code, 1, "a stopped request is a failed run");
+			assert.match(run.stderr, /\[zdr-guard\] openrouter\/anthropic\/claude-haiku-5\.5 cannot be used/);
+			assert.match(run.stderr, /weaver stopped this request before it was sent: openrouter\/anthropic\/claude-haiku-5\.5 would run without zero data retention/);
+			assert.equal(mock.posts.length, before, "nothing was sent");
+
+			const [, id] = /^openrouter\/(.*)$/.exec(CLAUDE)!;
+			// Long enough that there is something to compact beyond the 20k tokens Pi keeps.
+			const long = "word ".repeat(25_000);
+			const events = await runPiCommands(repo, [
+				{ type: "prompt", message: `[scenario:router-back] one ${long}` },
+				{ type: "prompt", message: `[scenario:router-back] two ${long}` },
+				{ type: "set_model", provider: "openrouter", modelId: id },
+				{ type: "prompt", message: "[scenario:router-back] on claude" },
+				{ type: "compact" },
+				{ type: "set_model", provider: "router", modelId: "escalate" },
+				{ type: "prompt", message: "[scenario:router-back] three" },
+			]);
+			const notices = events.filter((event) => event.method === "notify" && event.notifyType === "error").map((event) => event.message);
+			assert.equal(notices.filter((notice) => /claude-haiku-5\.5 cannot be used/.test(notice)).length, 1, "said when the model is picked");
+			const failed = events.filter((event) => event.type === "message_end" && event.message.stopReason === "error");
+			assert.equal(failed.length, 1, "one failed answer, no retries");
+			assert.match(failed[0].message.errorMessage, /weaver stopped this request before it was sent/);
+			assert.match(events.find((event) => event.command === "compact")!.error, /weaver stopped this request before it was sent/);
+			assert.deepEqual(mock.posts.slice(before).map((post) => post.body.model), [FLASH, FLASH, FLASH], "only the router's three prompts");
+			assert.deepEqual(unruledPosts(), []);
+		},
+	],
+	[
+		"zdr: a subagent on a Claude model is refused, in Pi's process and in the background runner's",
+		async () => {
+			for (const scenario of ["zdr-subagent", "zdr-subagent-bg"]) {
+				const repo = makeRepo(scenario, {}, false);
+				const before = mock.posts.length;
+				await runPi(repo, ["-p", `[scenario:${scenario}] delegate this`]);
+				const models = new Set(mock.posts.slice(before).map((post) => post.body.model));
+				assert.deepEqual([...models], [FLASH], "only the parent's requests");
+				assert.ok(requestsFor(scenario).some((request) => request.messages.some((message) => message.tool_calls?.some((call) => call.function?.name === "subagent"))), "the subagent was started");
+			}
+			assert.deepEqual(unruledPosts(), []);
+		},
+	],
+	[
+		"zdr: without a usable models.json the router stops and says why instead of picking another model",
+		async () => {
+			// models.json is where the mock's URL comes from, so an extension sets it here.
+			const base = join(root, "mock-base.ts");
+			writeFileSync(base, `export default (pi) => pi.registerProvider("openrouter", { baseUrl: "http://127.0.0.1:${mock.port}/api/v1" });\n`);
+			const rules = mockModelsJson(mock.port);
+			delete rules.providers.openrouter.compat;
+			const broken: [string, string | undefined][] = [
+				["missing", undefined],
+				["empty", ""],
+				["broken", '{"providers": {'],
+				["no-providers", '{"providers": {}}'],
+				["no-rules", JSON.stringify(rules)],
+			];
+			const before = mock.posts.length;
+			for (const [name, content] of broken) {
+				await withModelsJson(content, async () => {
+					const repo = makeRepo(`zdr-${name}`, {}, false);
+					const routed = await runPi(repo, ["-p", "-e", base, "hello"]);
+					assert.equal(routed.code, 1, `${name}: ${routed.stderr}`);
+					assert.match(routed.stderr, /router\/escalate stopped, nothing was sent: .*models\.json.*doctor\.sh/, name);
+					assert.match(routed.stderr, /\[zdr-guard\] Nothing is sent to OpenRouter/, name);
+					// A model Pi's own catalog has, picked directly.
+					const direct = await runPi(repo, ["-p", "-e", base, "--model", `openrouter/${KIMI}`, "hello"]);
+					assert.equal(direct.code, 1, `${name}: ${direct.stderr}`);
+					assert.match(direct.stderr, /weaver stopped this request before it was sent: openrouter\/moonshotai\/kimi-k3\.1-pro .*models\.json/, name);
+				});
+			}
+			assert.deepEqual(mock.posts.slice(before).map((post) => post.body.model), [], "nothing was sent");
+		},
+	],
+	[
+		// Last, so it covers whatever ran before it: router, /plan, escalations, subagents, role runs, chain.
+		"zdr: every request of this run carried the routing rules",
+		async () => {
+			assert.ok(mock.posts.length > 0 || process.argv[2] !== undefined);
+			assert.deepEqual(unruledPosts(), []);
 		},
 	],
 ];

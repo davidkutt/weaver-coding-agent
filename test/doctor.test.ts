@@ -231,6 +231,8 @@ describe("scripts/doctor.sh", () => {
 			"uv: uv 0.13.6",
 			"docker: the daemon is reachable",
 			"links: agent files and Claude Code skills are linked",
+			"models.json sets the rules for OpenRouter (zdr, data_collection: deny, require_parameters)",
+			"zdr: requests to OpenRouter without the rules are stopped (extensions/zdr-guard.ts, in sessions and subagents)",
 			"credential: Pi is logged in to OpenRouter",
 			"credential: OPENROUTER_API_KEY is not exported",
 			"credential: Keychain item weaver-container-key exists",
@@ -256,6 +258,60 @@ describe("scripts/doctor.sh", () => {
 		const run = doctor({ linked: false });
 		assert.equal(run.status, 1);
 		assert.match(run.line("links:"), /^FAIL {2}links: \d+ link\(s\) missing or pointing elsewhere\. Fix: .*scripts\/link\.sh --claude$/);
+	});
+
+	it("fails for a models.json that is missing, broken or without the zero-data-retention rules", () => {
+		const models = JSON.parse(readFileSync(join(WEAVER, "agent/models.json"), "utf-8"));
+		const withModels = (content: string | undefined) =>
+			doctor({
+				setup: (home) => {
+					const file = join(home, ".pi/agent/models.json");
+					rmSync(file);
+					if (content !== undefined) writeFileSync(file, content);
+				},
+			});
+		const changed = (change: (openrouter: any) => void) => {
+			const copy = structuredClone(models);
+			change(copy.providers.openrouter);
+			return JSON.stringify(copy);
+		};
+		for (const [content, expected] of [
+			[undefined, /models\.json is missing, so no OpenRouter model has the rules/],
+			["", /models\.json is not readable as JSON/],
+			['{"providers": {', /models\.json is not readable as JSON/],
+			['{"providers": {}}', /models\.json does not set zdr, data_collection: deny, require_parameters for OpenRouter/],
+			[changed((openrouter) => delete openrouter.compat.openRouterRouting.zdr), /models\.json does not set zdr for OpenRouter/],
+			[changed((openrouter) => (openrouter.models[1].compat.openRouterRouting = { zdr: false })), /models\.json takes the rules from z-ai\/glm-5\.4,/],
+			[changed((openrouter) => (openrouter.models[0].api = "anthropic-messages")), /models\.json takes the rules from deepseek\/deepseek-v4\.1-flash-1214,/],
+		] as const) {
+			const run = withModels(content);
+			assert.equal(run.status, 1, run.stdout);
+			assert.match(run.line("zdr: /"), expected);
+			assert.match(run.line("zdr: /"), /^FAIL .*weaver stops .*Fix: .*link\.sh, or git -C .* checkout agent\/models\.json, then restart Pi$/);
+			assert.ok(run.line("zdr: requests to OpenRouter without the rules are stopped").startsWith("PASS  "));
+		}
+	});
+
+	it("fails when Pi does not load the check that stops requests without the rules", () => {
+		const settings = readFileSync(join(WEAVER, "agent/settings.json"), "utf-8");
+		const withSettings = (content: string | undefined) =>
+			doctor({
+				setup: (home) => {
+					const file = join(home, ".pi/agent/settings.json");
+					rmSync(file);
+					if (content !== undefined) writeFileSync(file, content);
+				},
+			});
+		for (const [content, expected] of [
+			[undefined, /settings\.json cannot be read/],
+			[settings.replace('"~/dev/weaver",', ""), /settings\.json does not load ~\/dev\/weaver/],
+			[settings.replace('"~/dev/weaver/extensions/zdr-guard.ts",', ""), /settings\.json does not load it in subagents/],
+		] as const) {
+			const run = withSettings(content);
+			assert.equal(run.status, 1);
+			assert.match(run.line("zdr: the check that stops requests"), expected);
+			assert.match(run.line("zdr: the check that stops requests"), /^FAIL .*Until then a Claude model on OpenRouter runs without zero data retention\. Fix: /);
+		}
 	});
 
 	it("fails for a Pi older than package.json and warns for a newer one", () => {

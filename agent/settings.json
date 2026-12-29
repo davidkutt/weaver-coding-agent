@@ -38,6 +38,7 @@
   "subagents": {
     "defaultModel": "openrouter/deepseek/deepseek-v4.1-flash-1214",
     "defaultSubagentOnlyExtensions": [
+      "~/dev/weaver/extensions/zdr-guard.ts",
       "~/dev/weaver/extensions/safety-gate.ts",
       "~/dev/weaver/extensions/provider-log.ts"
     ],

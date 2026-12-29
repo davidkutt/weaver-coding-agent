@@ -9,6 +9,7 @@
   ],
   "pi": {
     "extensions": [
+      "./extensions/zdr-guard.ts",
       "./extensions/safety-gate.ts",
       "./extensions/bird.ts",
       "./extensions/quality-gate.ts",

@@ -105,6 +105,8 @@ function sse(reply: Reply, model: string): string {
 
 export class MockOpenRouter {
 	readonly requests: MockRequest[] = [];
+	/** Every POST that arrived, on any path: Claude, image and classifier models do not all use chat completions. */
+	readonly posts: { path: string; body: Record<string, unknown> }[] = [];
 	private server: Server | undefined;
 	private readonly respond: Responder;
 	private readonly get: GetHandler | undefined;
@@ -117,13 +119,14 @@ export class MockOpenRouter {
 
 	async start(host = "127.0.0.1"): Promise<number> {
 		this.server = createServer(async (req, res) => {
+			const raw = req.method === "POST" ? await readBody(req) : "";
+			if (req.method === "POST") this.posts.push({ path: req.url ?? "", body: JSON.parse(raw || "{}") });
 			if (req.method !== "POST" || !req.url?.includes("/chat/completions")) {
 				const found = req.method === "GET" && req.url ? this.get?.(req.url.replace(/^\/api\/v1/, ""), req.headers) : undefined;
 				if (found !== undefined) res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(found));
 				else res.writeHead(404, { "content-type": "application/json" }).end('{"error":"not found"}');
 				return;
 			}
-			const raw = await readBody(req);
 			if (process.env.MOCK_DUMP) appendFileSync(process.env.MOCK_DUMP, `${raw}\n`);
 			const body = JSON.parse(raw);
 			const messages = body.messages as ChatMessage[];

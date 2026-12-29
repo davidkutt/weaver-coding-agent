@@ -389,6 +389,13 @@ describe("the probe's requests against the mock", () => {
 		await mock.stop();
 	});
 
+	it("does not send a request whose extra body drops a zero-data-retention rule", async () => {
+		mock.posts.length = 0;
+		const [first] = await runLoop(client, KIMI, "max", "n0", { provider: { ...ROUTING, zdr: false } });
+		assert.match(first.error!, /weaver stopped this request before it was sent: .*\(missing: zdr\)/);
+		assert.equal(mock.posts.length, 0);
+	});
+
 	it("sends the routing block, the router's effort and one session id, like Pi", async () => {
 		mock.requests.length = 0;
 		const turns = await runLoop(client, KIMI, "max", "n1");
