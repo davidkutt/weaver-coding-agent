@@ -17,7 +17,7 @@ Drei Repos, alle unter `github.com/davidkutt`:
 So hängt es zusammen:
 
 - Pi liest seine Konfiguration aus `~/.pi/agent`. `scripts/link.sh` ersetzt dort `settings.json`, `models.json`, `APPEND_SYSTEM.md`, `mcp.json` und einige Prompts durch Symlinks auf `weaver/agent/`. Ab dann gilt: Was im Repo steht, gilt in Pi.
-- Die Modelle laufen über OpenRouter (Strategie A): DeepSeek V4.1 Flash arbeitet, GLM 5.3 plant, prüft und springt ein, wenn Flash hängt. Das Standardmodell `router/escalate` entscheidet je Anfrage. Seit 08.11. lässt sich das starke Modell mit `/strong kimi` auf Kimi K3.1 Pro umstellen (optional, für den Vergleich; siehe RUNBOOK M5). OpenRouter routet nur an Provider mit Zero Data Retention.
+- Die Modelle laufen über OpenRouter (Strategie A): DeepSeek V4.1 Flash arbeitet, GLM 5.4 plant, prüft und springt ein, wenn Flash hängt. Das Standardmodell `router/escalate` entscheidet je Anfrage. Seit 08.11. lässt sich das starke Modell mit `/strong kimi` auf Kimi K3.1 Pro umstellen (optional, für den Vergleich; siehe RUNBOOK M5). OpenRouter routet nur an Provider mit Zero Data Retention.
 - Für Headless-Läufe baust du ein Docker-Image, das eine Kopie von `weaver` enthält.
 
 ## 1. Voraussetzungen prüfen (10 Minuten)
@@ -66,7 +66,7 @@ Extensions laufen mit deinen Rechten im Pi-Prozess. Lies sie deshalb, bevor du `
 | --- | --- | --- |
 | `README.md` | Überblick und Verzeichnisstruktur | – |
 | `agent/settings.json` | Modelle, Tools, Kompaktierung, Packages, Subagent-Standards | Standardmodell, gepinnte Version von pi-subagents |
-| `agent/models.json` | OpenRouter-Routing: `zdr`, `data_collection: deny`, `require_parameters`; dazu ein `modelOverrides`-Eintrag, damit Kimi K3.1 Pro ein Gespräch übernehmen kann, das Flash begonnen hat | Stimmt das mit deiner Datenschutz-Entscheidung überein? |
+| `agent/models.json` | OpenRouter-Routing: `zdr`, `data_collection: deny`, `require_parameters`; dazu Einträge für Flash 1214 und GLM 5.4, die Pis Katalog in 1.5.0 fehlen, und ein `modelOverrides`-Eintrag, damit Kimi K3.1 Pro ein Gespräch übernehmen kann, das Flash begonnen hat | Stimmt das mit deiner Datenschutz-Entscheidung überein? |
 | `agent/APPEND_SYSTEM.md` | Globale Arbeitsregeln für das Modell | Passen sie zu deiner Arbeitsweise? |
 | `extensions/safety-gate.ts`, `extensions/lib/safety-rules.ts`, `extensions/lib/protect-config.ts` | Blockiert `rm -rf`, `git push`, `git reset --hard`, `gh pr merge` und andere GitHub-Schreibzugriffe, `curl … \| sh`, Schreiben auf `.env`, Secrets, `.pi/` und die Harness selbst; wendet `.pi/protect.json` je Repo an | Fehlt dir etwas, oder ist etwas zu streng? |
 | `extensions/quality-gate.ts`, `extensions/lib/tamper-check.ts` | Führt nach Code-Änderungen den Befehl aus `.pi/gate.json` aus, höchstens zwei Reparaturrunden. Prüft dabei den Diff auf abgeschwächte Tests: gelöschte Testdateien, weniger Testfälle, neue Skip-Marker und Unterdrückungen, geänderte Lint-, Typ- und Test-Konfiguration | Läuft nur in Repos, denen du vertraust (`/trust`). Die Prüfung macht nichts rückgängig; was bleibt, bekommst du als Liste |
@@ -132,8 +132,8 @@ npm run e2e     # echtes Pi gegen den Stand-in; endet mit "all scenarios passed"
    Der Browser öffnet sich; danach lädt Pi die Modelle, die dein Konto nutzen darf.
 
 4. Kontrolle:
-   - `/model` zeigt `router/escalate` (ausgewählt) und unter `openrouter` drei Modelle: `deepseek/deepseek-v4.1-flash-1017`, `z-ai/glm-5.3` und `moonshotai/kimi-k3.1-pro`.
-   - Fehlt eines davon, lässt dein ZDR-Filter es nicht zu. Siehe „Häufige Probleme“ unten. Kimi K3.1 Pro braucht der Router nur nach `/strong kimi`; fehlt es, läuft alles auf GLM.
+   - `/model` zeigt `router/escalate` (ausgewählt) und unter `openrouter` drei Modelle: `deepseek/deepseek-v4.1-flash-1214`, `z-ai/glm-5.4` und `moonshotai/kimi-k3.1-pro`.
+   - Flash und GLM stehen immer da, weil `agent/models.json` sie selbst einträgt; ob dein Konto sie zulässt, zeigt erst eine Anfrage. Fehlt Kimi, lässt dein ZDR-Filter es nicht zu. Siehe „Häufige Probleme“ unten. Kimi K3.1 Pro braucht der Router nur nach `/strong kimi`; fehlt es, läuft alles auf GLM.
    - In der Shell zeigt `pi list` zwei Packages: `~/dev/weaver` und `npm:pi-subagents@0.87.0`.
 
 5. Alles auf einmal prüfen:
@@ -298,7 +298,7 @@ Danach Cursor neu starten. Die Trust-Liste (`~/.config/weaver/cursor-trusted`) u
 | --- | --- |
 | `link.sh`: „this repo must live at ~/dev/weaver“ | Falscher Klon-Pfad. Verschieben, oder `ln -s <klon> ~/dev/weaver`. |
 | Modell fehlt in `/model` | Dein Konto lässt es nicht zu, meist wegen ZDR. Auf der Modellseite bei OpenRouter prüfen, welche Provider ZDR anbieten. Danach `pi update --models`. |
-| „No endpoints found …“ beim Senden | Mit ZDR und `require_parameters` bleibt kein Provider übrig. Beim starken Modell weicht der Router selbst auf GLM 5.3 oder Flash aus und sagt es. Runbook, Abschnitt „Wenn Anfragen scheitern“. |
+| „No endpoints found …“ beim Senden | Mit ZDR und `require_parameters` bleibt kein Provider übrig. Beim starken Modell weicht der Router selbst auf GLM 5.4 oder Flash aus und sagt es. Runbook, Abschnitt „Wenn Anfragen scheitern“. |
 | „gate.json ignored: this project is not trusted“ | In dem Repo `/trust` ausführen. |
 | Ein Befehl wird mit „Blocked by safety-gate“ abgelehnt | Absicht. Wenn du ihn wirklich willst, führ ihn selbst aus: `!befehl` in Pi oder im Terminal. |
 | `doctor.sh`: `WARN  kb sources: …` | Der Notiz-Checkout einer Collection weicht vom Remote ab (anderer Branch, Commits dahinter oder davor, uncommittete Notizen, offene Pull Requests), der letzte Pull des Refresh-Jobs ist gescheitert oder übersprungen, oder die Prüfung ging nicht (offline, kein `gh`, keine Index-Datei `~/.config/qmd/granary.yml`). Die Zeile nennt den Fix. Danach auf den nächsten Lauf des Refresh-Jobs warten oder `git -C <ordner> pull --ff-only`, dann `qmd --index granary update` und `qmd --index granary embed`. `/kb-status` in einer Pi-Session zeigt dazu QMDs Seite; Runbook, M3, „Stand der Knowledge Base prüfen“. |

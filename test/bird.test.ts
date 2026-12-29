@@ -100,8 +100,8 @@ describe("footer", () => {
 
 	it("shows the strong model and the repair round while running, without a bird", () => {
 		const state = run(start, { type: "model", modelId: GLM }, { type: "turn_start", repair: { round: 1, of: 2 } });
-		assert.equal(footer(state), "GLM 5.3 repair 1/2");
-		assert.equal(footer(state, tag), "<error>GLM 5.3</> <warning>repair 1/2</>");
+		assert.equal(footer(state), "GLM 5.4 repair 1/2");
+		assert.equal(footer(state, tag), "<error>GLM 5.4</> <warning>repair 1/2</>");
 		assert.equal(footer(run(start, { type: "turn_start", repair: { round: 2, of: 2 } })), "repair 2/2");
 	});
 
@@ -132,7 +132,7 @@ describe("footer", () => {
 		assert.equal(footer(IDLE, tag, 0.64), "<muted>ctx 64%</>");
 		assert.equal(footer(run(start, { type: "tool_start", toolName: "edit" }), tag, 0.74), "<warning>ctx 74%</>", "also on Flash while running");
 		const strong = run(start, { type: "model", modelId: GLM }, { type: "turn_start", repair: { round: 1, of: 2 } });
-		assert.equal(footer(strong, tag, 0.92), "<error>GLM 5.3</> <warning>repair 1/2</> <error>ctx 92%</>");
+		assert.equal(footer(strong, tag, 0.92), "<error>GLM 5.4</> <warning>repair 1/2</> <error>ctx 92%</>");
 		const green = run(start, { type: "settled", aborted: false, gate: { ok: true, seconds: 14 } });
 		assert.equal(footer(green, undefined, 0.5), "gate ok 14s ctx 50%");
 		assert.equal(footer(green, undefined, 0.3), "gate ok 14s");

@@ -126,7 +126,7 @@ describe("decide", () => {
 		const result = decide(input({ reason: "user", planRequested: true }));
 		assert.equal(result.tier, "strong");
 		assert.equal(result.level, "max");
-		assert.match(result.notice ?? "", /GLM 5\.3 at max \(plan\)/);
+		assert.match(result.notice ?? "", /GLM 5\.4 at max \(plan\)/);
 	});
 	it("keeps the plan run on the strong model for its tool calls", () => {
 		const plan: RouterState = { tier: "strong", why: "plan" };
@@ -146,7 +146,7 @@ describe("decide", () => {
 		assert.equal(result.tier, "strong");
 		assert.equal(result.level, "max");
 		assert.equal(result.state.why, "gate");
-		assert.match(result.notice ?? "", /GLM 5\.3 at max \(gate: quality gate still red at repair round 2\)/);
+		assert.match(result.notice ?? "", /GLM 5\.4 at max \(gate: quality gate still red at repair round 2\)/);
 	});
 	it("escalates on a loop and stays escalated for the rest of the run", () => {
 		const loop = [user(), ...call("bash", { command: "a" }), ...call("bash", { command: "a" }), ...call("bash", { command: "a" })];
@@ -165,7 +165,7 @@ describe("decide", () => {
 		const result = decide(input({ messages }));
 		assert.equal(result.state.why, "stuck");
 		assert.equal(result.level, "max");
-		assert.match(result.notice ?? "", /GLM 5\.3 at max \(stuck: 3 failed edits on a\.ts\)/);
+		assert.match(result.notice ?? "", /GLM 5\.4 at max \(stuck: 3 failed edits on a\.ts\)/);
 	});
 	it("keeps the tier for steering and follow-up messages", () => {
 		const escalated: RouterState = { tier: "strong", why: "loop" };
@@ -175,7 +175,7 @@ describe("decide", () => {
 		const hard = decide(input({ reason: "user", hard: true }));
 		assert.deepEqual(hard.state, { tier: "strong", why: "hard", sticky: true });
 		assert.equal(hard.level, "max");
-		assert.match(hard.notice ?? "", /GLM 5\.3 at max \(hard\)/);
+		assert.match(hard.notice ?? "", /GLM 5\.4 at max \(hard\)/);
 		const again = decide(input({ reason: "user", state: hard.state }));
 		assert.equal(again.tier, "strong");
 		assert.equal(again.level, "max");
@@ -208,7 +208,7 @@ describe("strong model selection", () => {
 		assert.equal(DEFAULT_STRONG, "glm");
 		assert.ok(isStrong("glm") && isStrong("kimi"));
 		for (const bad of ["GLM", "flash", "", undefined, null, 1]) assert.equal(isStrong(bad), false, String(bad));
-		assert.equal(strongName("glm"), "GLM 5.3");
+		assert.equal(strongName("glm"), "GLM 5.4");
 		assert.equal(strongName("kimi"), "Kimi K3.1 Pro");
 	});
 	it("defaults to GLM and reads back an explicit choice", () => {
@@ -265,7 +265,7 @@ describe("decide with /strong kimi", () => {
 		assert.equal(back.strong, "glm");
 		const plan = decide(input({ reason: "user", state: kimi, strong: "glm", planRequested: true }));
 		assert.deepEqual(plan.state, { tier: "strong", why: "plan" });
-		assert.match(plan.notice ?? "", /GLM 5\.3 at max \(plan\)/);
+		assert.match(plan.notice ?? "", /GLM 5\.4 at max \(plan\)/);
 	});
 	it("keeps the choice through /hard and the plan that follows it", () => {
 		const hard = decide(input({ reason: "user", hard: true, strong: "kimi" }));
@@ -290,14 +290,14 @@ describe("decide with /strong kimi", () => {
 		assert.equal(kimi.strong, "kimi");
 		const glm = decide(input({ state: DEFAULT_STATE, messages: loop, strongUsable: false }));
 		assert.equal(glm.tier, "flash");
-		assert.match(glm.notice ?? "", /staying on DeepSeek V4\.1 Flash: GLM 5\.3 cannot take this conversation/);
+		assert.match(glm.notice ?? "", /staying on DeepSeek V4\.1 Flash: GLM 5\.4 cannot take this conversation/);
 	});
 	it("names the fallback model when the chosen one is missing", () => {
 		const result = decide(input({ reason: "user", planRequested: true, strong: "kimi", strongFallback: "glm" }));
 		assert.equal(result.tier, "strong");
 		assert.equal(result.strong, "glm", "the fallback runs");
 		assert.equal(result.state.strong, "kimi", "the choice is kept, in case Kimi comes back");
-		assert.match(result.notice ?? "", /GLM 5\.3 at max \(plan\)/);
+		assert.match(result.notice ?? "", /GLM 5\.4 at max \(plan\)/);
 	});
 	it("a steering message keeps the tier but a /strong switch still lands", () => {
 		const escalated: RouterState = { tier: "strong", why: "loop" };
@@ -357,7 +357,7 @@ describe("failureKind", () => {
 
 describe("ruledOut", () => {
 	const kimi = { provider: "openrouter", modelId: "moonshotai/kimi-k3.1-pro" };
-	const glm = { provider: "openrouter", modelId: "z-ai/glm-5.3" };
+	const glm = { provider: "openrouter", modelId: "z-ai/glm-5.4" };
 	it("rules a strong model out for a routing or request-shape failure", () => {
 		assert.deepEqual(ruledOut({ ...kimi, errorMessage: NO_ENDPOINTS }, new Set()), { strong: "kimi", kind: "routing" });
 		assert.deepEqual(ruledOut({ ...glm, errorMessage: PROVIDER_400 }, new Set()), { strong: "glm", kind: "request" });
@@ -368,14 +368,14 @@ describe("ruledOut", () => {
 		assert.equal(ruledOut({ ...kimi, errorMessage: '402: {"message":"Insufficient credits","code":402}' }, new Set()), undefined);
 	});
 	it("never rules out Flash, a model of another provider, or a model twice", () => {
-		assert.equal(ruledOut({ provider: "openrouter", modelId: "deepseek/deepseek-v4.1-flash-1017", errorMessage: NO_ENDPOINTS }, new Set()), undefined);
+		assert.equal(ruledOut({ provider: "openrouter", modelId: "deepseek/deepseek-v4.1-flash-1214", errorMessage: NO_ENDPOINTS }, new Set()), undefined);
 		assert.equal(ruledOut({ provider: "moonshotai", modelId: "moonshotai/kimi-k3.1-pro", errorMessage: NO_ENDPOINTS }, new Set()), undefined);
 		assert.equal(ruledOut({ ...kimi, errorMessage: NO_ENDPOINTS }, new Set(["kimi"] as const)), undefined, "a second failure must not start another continuation");
 	});
 });
 
 describe("strongCandidates", () => {
-	it("tries the selected model, then GLM 5.3", () => {
+	it("tries the selected model, then GLM 5.4", () => {
 		assert.deepEqual(strongCandidates("glm"), ["glm"]);
 		assert.deepEqual(strongCandidates("kimi"), ["kimi", "glm"]);
 	});
@@ -386,9 +386,9 @@ describe("strongCandidates", () => {
 		assert.deepEqual(strongCandidates("glm", new Set(["glm"] as const)), [], "GLM never falls back to Kimi");
 	});
 	it("maps model IDs back to the strong choice", () => {
-		assert.equal(strongByModelId("z-ai/glm-5.3"), "glm");
+		assert.equal(strongByModelId("z-ai/glm-5.4"), "glm");
 		assert.equal(strongByModelId("moonshotai/kimi-k3.1-pro"), "kimi");
-		assert.equal(strongByModelId("deepseek/deepseek-v4.1-flash-1017"), undefined);
+		assert.equal(strongByModelId("deepseek/deepseek-v4.1-flash-1214"), undefined);
 	});
 });
 

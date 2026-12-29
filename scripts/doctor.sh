@@ -302,7 +302,7 @@ if have pi; then
     elif echo "$model_list" | awk -v id="$id" '$1 == "openrouter" && $2 == id { found = 1 } END { exit found ? 0 : 1 }'; then
       pass "model: openrouter/$id is in pi --list-models"
     elif [[ "$name" == KIMI ]]; then
-      warn "model: openrouter/$id is not in pi --list-models; /strong kimi falls back to GLM 5.3. Fix: pi update --models; if it stays missing, your OpenRouter privacy settings leave it no provider (node scripts/probe-openrouter.ts shows which)"
+      warn "model: openrouter/$id is not in pi --list-models; /strong kimi falls back to GLM 5.4. Fix: pi update --models; if it stays missing, your OpenRouter privacy settings leave it no provider (node scripts/probe-openrouter.ts shows which)"
     else
       fail "model: openrouter/$id is not in pi --list-models. Fix: pi update --models; if it stays missing, your OpenRouter privacy settings leave it no provider (node scripts/probe-openrouter.ts shows which)"
     fi

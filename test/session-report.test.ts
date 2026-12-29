@@ -67,8 +67,8 @@ const state = (tier: string, why: string, strong?: string): Entry => ({
 	customType: "pi.virtual-model-state",
 	data: { provider: "router", modelId: "escalate", state: { tier, why, ...(strong ? { strong } : {}) } },
 });
-const FLASH = "deepseek/deepseek-v4.1-flash-1017";
-const GLM = "z-ai/glm-5.3";
+const FLASH = "deepseek/deepseek-v4.1-flash-1214";
+const GLM = "z-ai/glm-5.4";
 
 const session: Entry[] = [
 	{ type: "session", cwd: "/work/undertext", timestamp: "2026-11-08T09:00:00.000Z" },
@@ -179,7 +179,7 @@ describe("addEntries counts the strong model", () => {
 		report.stats.escalationsByModel = { glm: 1, kimi: 2 };
 		const markdown = renderMarkdown(report);
 		assert.match(markdown, /Switches to the strong model: plan 1, loop 2\./);
-		assert.match(markdown, /By strong model: GLM 5\.3 1, Kimi K3\.1 Pro 2\./);
+		assert.match(markdown, /By strong model: GLM 5\.4 1, Kimi K3\.1 Pro 2\./);
 	});
 	it("says so when nothing escalated", () => {
 		assert.match(renderMarkdown(buildReport([])), /No switch to the strong model/);
@@ -211,7 +211,7 @@ describe("addEntries reports what became of each switch", () => {
 			assistant(FLASH),
 		]);
 		assert.deepEqual(stats.escalationOutcomes, [{ why: "gate", strong: "glm", switches: 1, green: 1, handedBack: 0, noGate: 0, requests: 3, cost: 0.03 }]);
-		assert.equal(outcomeLine(stats.escalationOutcomes[0]), "gate, GLM 5.3: 1 switch, 1 green; 3 strong-model requests, $0.03");
+		assert.equal(outcomeLine(stats.escalationOutcomes[0]), "gate, GLM 5.4: 1 switch, 1 green; 3 strong-model requests, $0.03");
 	});
 	it("counts a switch as handed back when the gate stayed red", () => {
 		const handedBack = outcomes([user("fix"), state("flash", "default"), assistant(FLASH), state("strong", "loop"), assistant(GLM), gate(false), repair(1), assistant(GLM), gate(false)]);
@@ -228,7 +228,7 @@ describe("addEntries reports what became of each switch", () => {
 			noGate.map((outcome) => [outcome.why, outcome.switches, outcome.noGate, outcome.requests]),
 			[["plan", 1, 1, 2], ["loop", 1, 1, 1]],
 		);
-		assert.match(outcomeLine(noGate[0]), /^plan, GLM 5\.3: 1 switch, 1 without a gate run; 2 strong-model requests/);
+		assert.match(outcomeLine(noGate[0]), /^plan, GLM 5\.4: 1 switch, 1 without a gate run; 2 strong-model requests/);
 	});
 	it("keeps reasons and strong models apart and sums several switches", () => {
 		const stats = addEntries(emptyStats(), [
@@ -238,12 +238,16 @@ describe("addEntries reports what became of each switch", () => {
 		]);
 		assert.deepEqual(
 			stats.escalationOutcomes.map(outcomeLine),
-			["gate, GLM 5.3: 2 switches, 1 green, 1 handed back; 2 strong-model requests, $0.02", "gate, Kimi K3.1 Pro: 1 switch, 1 green; 2 strong-model requests, $0.02"],
+			["gate, GLM 5.4: 2 switches, 1 green, 1 handed back; 2 strong-model requests, $0.02", "gate, Kimi K3.1 Pro: 1 switch, 1 green; 2 strong-model requests, $0.02"],
 		);
 		assert.deepEqual(stats.escalations, { gate: 3 }, "the counts by reason are unchanged");
 	});
+	it("still counts the strong requests of a session from before GLM 5.4", () => {
+		const [outcome] = outcomes([user("fix"), state("strong", "hard"), assistant("z-ai/glm-5.3"), assistant("z-ai/glm-5.3")]);
+		assert.deepEqual([outcome.strong, outcome.requests, outcome.cost], ["glm", 2, 0.02]);
+	});
 	it("does not count Flash requests of a switch whose strong model could not take over", () => {
-		// The state says strong, but the conversation has images and GLM reads none: Flash keeps serving.
+		// The state says strong, but the conversation has images and the strong model reads none: Flash keeps serving.
 		const [outcome] = outcomes([user("fix"), state("strong", "hard"), assistant(FLASH), assistant(FLASH)]);
 		assert.equal(outcome.requests, 0);
 		assert.equal(outcome.cost, 0);
@@ -258,7 +262,7 @@ describe("addEntries reports what became of each switch", () => {
 		addEntries(report.stats, [user("a"), assistant(FLASH), gate(false), repair(2), state("strong", "gate"), assistant(GLM), gate(true)]);
 		const markdown = renderMarkdown(report);
 		assert.match(markdown, /Outcome of the switches/);
-		assert.match(markdown, /^- gate, GLM 5\.3: 1 switch, 1 green; 1 strong-model request, \$0\.01$/m);
+		assert.match(markdown, /^- gate, GLM 5\.4: 1 switch, 1 green; 1 strong-model request, \$0\.01$/m);
 	});
 });
 
@@ -281,8 +285,8 @@ describe("addEntries counts request-time fallbacks", () => {
 		]);
 	});
 	it("on their own lines in the report", () => {
-		assert.equal(fallbackLine(stats.fallbacks[0]), "Kimi K3.1 Pro ruled out (no endpoint under the routing rules), GLM 5.3 took over: 2×");
-		assert.equal(fallbackLine(stats.fallbacks[1]), "GLM 5.3 ruled out (request rejected), DeepSeek V4.1 Flash took over: 1×");
+		assert.equal(fallbackLine(stats.fallbacks[0]), "Kimi K3.1 Pro ruled out (no endpoint under the routing rules), GLM 5.4 took over: 2×");
+		assert.equal(fallbackLine(stats.fallbacks[1]), "GLM 5.4 ruled out (request rejected), DeepSeek V4.1 Flash took over: 1×");
 		const report = buildReport([]);
 		report.stats.fallbacks = stats.fallbacks;
 		assert.match(renderMarkdown(report), /Fallbacks at request time:\n\n- Kimi K3\.1 Pro ruled out/);
@@ -416,7 +420,7 @@ describe("session files", () => {
 		assert.equal(report.stats.agents.planner.requests, 1);
 		const markdown = renderMarkdown(report);
 		assert.match(markdown, /Switches to the strong model: loop 1\./);
-		assert.match(markdown, /By strong model: GLM 5\.3 1\./);
+		assert.match(markdown, /By strong model: GLM 5\.4 1\./);
 		assert.match(markdown, /Failed edits: 1 of 2 \(50%\)/);
 		assert.match(markdown, /By agent: main 8 req/);
 		assert.doesNotMatch(markdown, /add rule D1/, "prompts never appear in the report");
@@ -426,7 +430,7 @@ describe("session files", () => {
 describe("role runs: Pi's JSON event stream and the run log", () => {
 	const at = (second: number) => Date.parse("2026-11-30T10:00:00.000Z") + second * 1000;
 	const iso = (second: number) => new Date(at(second)).toISOString();
-	const WORKER = "openrouter/deepseek/deepseek-v4.1-flash-1017";
+	const WORKER = "openrouter/deepseek/deepseek-v4.1-flash-1214";
 	const call = (id: string, name: string, args: unknown) => ({ type: "toolCall", id, name, arguments: args });
 	const reply = (second: number, responseId: string, content: unknown[]) => ({
 		role: "assistant",

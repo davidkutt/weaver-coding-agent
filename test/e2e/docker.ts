@@ -35,7 +35,7 @@ import { MockQmd } from "./mock-qmd.ts";
 
 const WEAVER = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const HOST_ONLY_PATH = join(WEAVER, "package.json");
-const FLASH = "openrouter/deepseek/deepseek-v4.1-flash-1017";
+const FLASH = "openrouter/deepseek/deepseek-v4.1-flash-1214";
 const KIMI = "openrouter/moonshotai/kimi-k3.1-pro";
 /** What scout, planner and worker get on top of their role file's tools while kb answers; get comes through tool_search. */
 const KB = ["mcp__kb__query", "tool_search"];
@@ -184,7 +184,7 @@ try {
 	if (refresh[1] !== "0") console.log(`note: model refresh exited ${refresh[1]} (no internet in the container?); Pi used its bundled catalog`);
 	assert.match(stderrLog, /=== gate exit: 0/);
 	assert.doesNotMatch(stderrLog, /=== (role|read-only)/, "a plain run is no role run");
-	assert.ok(mock.requests.length > 0 && mock.requests.every((request) => request.model === "deepseek/deepseek-v4.1-flash-1017"), "router/escalate runs Flash; one repair round does not call in GLM");
+	assert.ok(mock.requests.length > 0 && mock.requests.every((request) => request.model === "deepseek/deepseek-v4.1-flash-1214"), "router/escalate runs Flash; one repair round does not call in GLM");
 	assert.ok(
 		mock.requests.every((request) => JSON.stringify(request.routing) === JSON.stringify(modelsJson.providers.openrouter.compat.openRouterRouting)),
 		"the container sends the routing preferences from models.json",

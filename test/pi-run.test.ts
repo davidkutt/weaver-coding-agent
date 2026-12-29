@@ -239,8 +239,8 @@ describe("docker/pi-run.sh stale image", () => {
 
 describe("docker/pi-run.sh role runs", () => {
 	const key = { PI_RUN_OPENROUTER_API_KEY: CONTAINER_KEY };
-	const FLASH = "openrouter/deepseek/deepseek-v4.1-flash-1017";
-	const GLM = "openrouter/z-ai/glm-5.3";
+	const FLASH = "openrouter/deepseek/deepseek-v4.1-flash-1214";
+	const GLM = "openrouter/z-ai/glm-5.4";
 	const KIMI = "openrouter/moonshotai/kimi-k3.1-pro";
 	const started = (run: Run) => run.dockerKey !== undefined;
 	/** The variables pi-run.sh forwarded by name (`-e NAME`), in order. */

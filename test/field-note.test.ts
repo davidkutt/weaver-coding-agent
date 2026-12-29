@@ -20,7 +20,7 @@ after(() => {
 function note(options: { commit?: string; end?: string; repo?: string } = {}): string {
 	return TEMPLATE.replace("- Repository / branch:", `- Repository / branch: ${options.repo ?? "undertext"} / main`)
 		.replace("- Start HEAD → end HEAD:", `- Start HEAD → end HEAD: 1a2b3c4 → ${options.end ?? ""}`)
-		.replace(/- Config under test:.*/, `- Config under test: weaver ${options.commit ?? "99e7124"}, Pi 1.5.0; router/escalate: Flash high, strong model GLM 5.3 max; roles: worker Flash high`);
+		.replace(/- Config under test:.*/, `- Config under test: weaver ${options.commit ?? "99e7124"}, Pi 1.5.0; router/escalate: Flash high, strong model GLM 5.4 max; roles: worker Flash high`);
 }
 
 function notesDir(files: Record<string, string>): string {
@@ -43,7 +43,7 @@ describe("config under test", () => {
 		assert.equal(config.piVersion, "1.5.0");
 		assert.equal(config.flashLevel, "high");
 		assert.equal(config.strongLevel, "max");
-		assert.equal(config.strong, "GLM 5.3");
+		assert.equal(config.strong, "GLM 5.4");
 		// The role files are the source: this fails when a role changes and the note would still say otherwise.
 		for (const role of config.roles) {
 			const file = readFileSync(join(WEAVER, "agent/agents", `${role.name}.md`), "utf-8");
@@ -56,7 +56,7 @@ describe("config under test", () => {
 		const line = renderConfig({ ...config, commit: "abc1234", dirty: false });
 		assert.equal(
 			line,
-			"weaver abc1234, Pi 1.5.0; router/escalate: Flash high, strong model GLM 5.3 max; roles: planner GLM 5.3 max, reviewer GLM 5.3 max, scout Flash low, worker Flash high",
+			"weaver abc1234, Pi 1.5.0; router/escalate: Flash high, strong model GLM 5.4 max; roles: planner GLM 5.4 max, reviewer GLM 5.4 max, scout Flash low, worker Flash high",
 		);
 		assert.match(renderConfig({ ...config, commit: "abc1234", dirty: true }), /^weaver abc1234 with uncommitted changes, Pi/);
 		assert.match(renderConfig({ ...config, piVersion: "unknown", roles: [] }), /Pi unknown; .*roles: none found$/);
@@ -160,10 +160,10 @@ describe("scripts/field-note.ts", () => {
 		assert.equal(run.status, 0, run.stderr);
 		const [config, comparison] = run.stdout.trim().split("\n");
 		// Pi is not on this PATH: the line says so instead of guessing.
-		assert.match(config, /^- Config under test: weaver [0-9a-f]{7,}( with uncommitted changes)?, Pi unknown; router\/escalate: Flash high, strong model GLM 5\.3 max; roles: planner GLM 5\.3 max, /);
+		assert.match(config, /^- Config under test: weaver [0-9a-f]{7,}( with uncommitted changes)?, Pi unknown; router\/escalate: Flash high, strong model GLM 5\.4 max; roles: planner GLM 5\.4 max, /);
 		assert.equal(comparison, "- Compared with the previous note: weaver commit differs from the previous note (2026-11-08-undertext-m1-step1.md: 0000000)");
 		const json = JSON.parse(cli("config", "--json").stdout);
-		assert.equal(json.config.strong, "GLM 5.3");
+		assert.equal(json.config.strong, "GLM 5.4");
 		assert.ok(!("comparison" in json), "no comparison without --repo");
 	});
 	it("rejects unknown commands and arguments", () => {

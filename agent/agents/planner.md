@@ -1,7 +1,7 @@
 ---
 name: planner
-description: Turns a task and scout context into a small, test-first implementation plan on GLM 5.3 at max effort. Read-only; returns the plan instead of editing.
-model: openrouter/z-ai/glm-5.3
+description: Turns a task and scout context into a small, test-first implementation plan on GLM 5.4 at max effort. Read-only; returns the plan instead of editing.
+model: openrouter/z-ai/glm-5.4
 thinking: max
 tools: read, grep, find, ls
 systemPromptMode: replace

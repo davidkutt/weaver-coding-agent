@@ -15,7 +15,7 @@ This file grows from real tasks. It starts small on purpose.
 1. Unclear task: `/hard`, then `/skill:grill-me <brief>`, then `/flash`. Check each round's recommendations before you answer.
 2. `/plan <brief>` in the same session writes `PLAN.md` on the strong model, with the decisions from the grill. Read it and answer its open questions.
 3. `/implement 1`, `/implement 2`, … one step per prompt; each step ends with a commit. The quality gate repairs up to two rounds. `/new` between steps is fine.
-4. Review before the pull request on Kimi K3.1 Pro: `/strong kimi`, `/hard`, `/review`, `/flash`, `/strong glm`. `/review` reviews the branch against `main`; the last command puts GLM 5.3 back for `/plan`.
+4. Review before the pull request on Kimi K3.1 Pro: `/strong kimi`, `/hard`, `/review`, `/flash`, `/strong glm`. `/review` reviews the branch against `main`; the last command puts GLM 5.4 back for `/plan`.
 5. You push and open the pull request (weaver's gate blocks `git push`), then `/weaver-review <PR>` in Cursor (in Claude Code until 06.12.2026); weaver is the default origin, a Cursor PR needs `--from cursor`, one built by role runs `--from role-runs`. Review fixes go onto the same branch.
 6. A supervised session ends with `/weaver-handoff`, after `/weaver-review`: the handoff closes the field note, and weaver-review reads the interventions only from an open note.
 
@@ -70,7 +70,7 @@ This file grows from real tasks. It starts small on purpose.
 ## AI-driven UI and layout
 
 - **DO** give a reference: a screenshot, an existing screen or component, or the design tokens. Add the states (empty, loading, error, long text) and the breakpoints. (untested)
-- **DO** know the image limit. GLM 5.3 reads no images, so with a screenshot in the conversation the router keeps Flash even when it would escalate. `/strong kimi` makes Kimi K3.1 Pro the strong model, and it reads images. [RUNBOOK M5]
+- **DO** use screenshots with either strong model. GLM 5.4 and Kimi K3.1 Pro both read images, so a conversation with a screenshot escalates like any other (GLM 5.3 read none, and the router stayed on Flash). [RUNBOOK M5]
 - **DO** keep it to one screen or component per task. (untested)
 - **DO** check the result by looking at it (run it, take a screenshot), not by the model's description of it. (untested)
 - **DON'T** let weaver add a UI library or component kit. New third-party code needs your OK.

@@ -14,8 +14,8 @@ import { parseFrontmatter, TASK_HEADING } from "../extensions/lib/role-run.ts";
 
 const WEAVER = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPT = join(WEAVER, "scripts/role-args.ts");
-const FLASH = "openrouter/deepseek/deepseek-v4.1-flash-1017";
-const GLM = "openrouter/z-ai/glm-5.3";
+const FLASH = "openrouter/deepseek/deepseek-v4.1-flash-1214";
+const GLM = "openrouter/z-ai/glm-5.4";
 const KIMI = "openrouter/moonshotai/kimi-k3.1-pro";
 
 function roleArgs(args: string[], env: Record<string, string> = {}, cwd = WEAVER) {

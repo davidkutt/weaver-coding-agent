@@ -11,7 +11,7 @@
 - Days: <!-- one entry per day of the session: date, HEAD at the start of that day -->
 - Config under test: <!-- output of `node ~/dev/weaver/scripts/field-note.ts config --repo <repo>`, not typed by hand: weaver commit, Pi version, thinking level per tier and role, strong model -->
 - Compared with the previous note: <!-- second line of the same output: same weaver commit, or differs -->
-- Strong model in the session: <!-- /weaver-handoff: from the session report's Router section (GLM 5.3 unless `/strong kimi`) -->
+- Strong model in the session: <!-- /weaver-handoff: from the session report's Router section (GLM 5.4 unless `/strong kimi`) -->
 - Repository setup: gate.json / protect.json present; project trusted
 
 ## Outcome
@@ -43,9 +43,9 @@ Total: bugs · weakened tests · rule breaks
 
 ## Model comparison
 
-<!-- only when the session compared GLM 5.3 and Kimi K3.1 Pro (RUNBOOK M5); costs from the session report, per model -->
+<!-- only when the session compared GLM 5.4 and Kimi K3.1 Pro (RUNBOOK M5); costs from the session report, per model -->
 
-| Step | GLM 5.3 result | Kimi K3.1 Pro result | Cost GLM | Cost Kimi | Verdict |
+| Step | GLM 5.4 result | Kimi K3.1 Pro result | Cost GLM | Cost Kimi | Verdict |
 | --- | --- | --- | ---: | ---: | --- |
 |  |  |  |  |  |  |
 
@@ -74,4 +74,4 @@ Total (without `admin`):
 <!-- at most 40 lines: outcome, key numbers, three most important findings, open questions.
 Key numbers always include these two lines:
 Defects that passed gate and review: <n> bugs, <n> weakened tests, <n> rule breaks
-Escalation outcome: <the "Outcome of the switches" lines of the session report, e.g. gate, GLM 5.3: 3 switches, 2 green, 1 handed back; 14 strong-model requests, $0.42> -->
+Escalation outcome: <the "Outcome of the switches" lines of the session report, e.g. gate, GLM 5.4: 3 switches, 2 green, 1 handed back; 14 strong-model requests, $0.42> -->

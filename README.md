@@ -1,6 +1,6 @@
 # weaver
 
-weaver is a versioned [Pi](https://pi.dev) configuration: DeepSeek V4.1 Flash does the work and a stronger model steps in when it is needed (strategy A) — GLM 5.3 by default, Kimi K3.1 Pro with `/strong kimi` — all through one OpenRouter key with zero-data-retention routing. It adds a safety gate with per-repository protection rules, a quality gate with bounded self-repair, an escalation router, git checkpoints with `/rewind`, four subagent roles with a cross-model review chain, headless runs in Docker, a knowledge base over David's notes (QMD on his Mac, read-only, also reached from container runs), and a session report plus Claude Code skills for supervised dogfooding. Host and container load the same files.
+weaver is a versioned [Pi](https://pi.dev) configuration: DeepSeek V4.1 Flash does the work and a stronger model steps in when it is needed (strategy A) — GLM 5.4 by default, Kimi K3.1 Pro with `/strong kimi` — all through one OpenRouter key with zero-data-retention routing. It adds a safety gate with per-repository protection rules, a quality gate with bounded self-repair, an escalation router, git checkpoints with `/rewind`, four subagent roles with a cross-model review chain, headless runs in Docker, a knowledge base over David's notes (QMD on his Mac, read-only, also reached from container runs), and a session report plus Claude Code skills for supervised dogfooding. Host and container load the same files.
 
 The plan this implements is "Pi V1 – Konfigurationsplan" (28.10.2026) with the update "GLM 5.3 & DeepSeek über OpenRouter" (30.10.2026), strategy A from the planning chat (07.11.2026), the optional Kimi K3.1 Pro stand-in (08.11.2026) and the setup hardening of 10.11.2026. In that plan this repo is called `pi-config`.
 
@@ -50,13 +50,14 @@ weaver/                  must live at ~/dev/weaver
 │                             notes checkouts and the refresh job's last pull)
 ├── agent/                    linked into ~/.pi/agent by scripts/link.sh
 │   ├── settings.json         models, tools, compaction, packages (pinned pi-subagents), subagent defaults
-│   ├── models.json           OpenRouter provider routing: ZDR only, no data collection; Kimi K3.1 Pro
-│   │                         gets reasoning_content on replayed assistant messages
+│   ├── models.json           OpenRouter provider routing: ZDR only, no data collection; the entries for
+│   │                         DeepSeek V4.1 Flash 1214 and GLM 5.4, which Pi 1.5.0's catalog lacks;
+│   │                         Kimi K3.1 Pro gets reasoning_content on replayed assistant messages
 │   ├── APPEND_SYSTEM.md      global working principles
 │   ├── mcp.json              MCP servers: kb, the knowledge base (QMD's HTTP endpoint on localhost:8181,
 │   │                         no authentication); query and status are declared directly, get and
 │   │                         multi_get load through tool_search, metadata is hidden
-│   ├── agents/               scout + worker (DeepSeek V4.1 Flash), planner + reviewer (GLM 5.3, max)
+│   ├── agents/               scout + worker (DeepSeek V4.1 Flash), planner + reviewer (GLM 5.4, max)
 │   └── prompts/              review-chain and its four steps
 ├── claude/skills/            symlinks to skills/weaver-*, so links made before the move keep working;
 │                             goes with the Claude Code exit (06.12.2026)

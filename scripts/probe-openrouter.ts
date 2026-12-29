@@ -42,8 +42,8 @@ export type Section = (typeof SECTIONS)[number];
 
 /** The models as the router uses them: Flash at high, the strong tier at max. */
 export const MODELS = [
-	{ id: FLASH, name: "DeepSeek V4.1 Flash 1017", effort: "high" },
-	{ id: GLM, name: "GLM 5.3", effort: "max" },
+	{ id: FLASH, name: "DeepSeek V4.1 Flash 1214", effort: "high" },
+	{ id: GLM, name: "GLM 5.4", effort: "max" },
 	{ id: KIMI, name: "Kimi K3.1 Pro", effort: "max" },
 ] as const;
 export type Effort = "high" | "max";
