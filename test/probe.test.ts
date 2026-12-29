@@ -119,7 +119,7 @@ const ENDPOINTS = {
 const ZDR_LIST = {
 	data: [
 		{ name: "Moonshot AI | kimi", model_id: "moonshotai/kimi-k3.1-pro-20261020", provider_name: "Moonshot AI", tag: "moonshotai" },
-		{ name: "Other | glm", model_id: "z-ai/glm-5.3", provider_name: "Cheap Inference", tag: "cheap/fp4" },
+		{ name: "Other | glm", model_id: "z-ai/glm-5.4", provider_name: "Cheap Inference", tag: "cheap/fp4" },
 	],
 };
 
@@ -270,13 +270,13 @@ const REPORT: ProbeReport = {
 	endpoints: {
 		reports: [
 			{ model: KIMI, modelName: "Kimi K3.1 Pro", rows: endpointRows(ENDPOINTS, ROUTING, zdrProviders(ZDR_LIST, modelIdsOf(KIMI, ENDPOINTS))), zdrList: { total: 2, forModel: 2 } },
-			{ model: GLM, modelName: "GLM 5.3", rows: [], error: '404 {"error":{"message":"Model not found"}}' },
+			{ model: GLM, modelName: "GLM 5.4", rows: [], error: '404 {"error":{"message":"Model not found"}}' },
 		],
 	},
 	loop: [
 		{
 			model: FLASH,
-			modelName: "DeepSeek V4.1 Flash 1017",
+			modelName: "DeepSeek V4.1 Flash 1214",
 			effort: "high",
 			turns: [
 				turn({ provider: "DeepInfra", reasoningFields: ["reasoning"], usage: { prompt: 2100, cached: 0, completion: 50, reasoning: 30, cost: 0.00035 }, finishReason: "tool_calls", toolCalls: 1 }),
@@ -327,11 +327,11 @@ describe("renderReport", () => {
 		assert.match(markdown, /### Kimi K3\.1 Pro \(`moonshotai\/kimi-k3\.1-pro`\)\n\n3 endpoint\(s\), 1 remain\. ZDR list: 2 entries, 2 for this model\./);
 		assert.match(markdown, /\| Moonshot AI \| fp8 \| yes \| yes \| yes \| 2\.00 \/ 10\.00 \/ 0\.200 \| 0 \| yes \| – \|/);
 		assert.match(markdown, /\| NoTools \| unknown \| no \| yes \| no \| 0\.50 \/ 2\.00 \/ – \| -2 \| no \| no tools, not ZDR \|/);
-		assert.match(markdown, /### GLM 5\.3 \(`z-ai\/glm-5\.3`\)\n\nLookup failed, verbatim:\n\n```text\n404 \{"error":\{"message":"Model not found"\}\}\n```/);
+		assert.match(markdown, /### GLM 5\.4 \(`z-ai\/glm-5\.4`\)\n\nLookup failed, verbatim:\n\n```text\n404 \{"error":\{"message":"Model not found"\}\}\n```/);
 	});
 
 	it("shows provider, reasoning field, replay, cached and reasoning tokens per turn", () => {
-		assert.match(markdown, /### DeepSeek V4\.1 Flash 1017 \(`deepseek\/deepseek-v4\.1-flash-1017`, `high`\)/);
+		assert.match(markdown, /### DeepSeek V4\.1 Flash 1214 \(`deepseek\/deepseek-v4\.1-flash-1214`, `high`\)/);
 		assert.match(markdown, /\| turn 1 \| 200 tool_calls \| DeepInfra \| reasoning \| – \| 2100 \| 0 \| 30 \| 50 \| \$0\.00035 \|/);
 		assert.match(markdown, /\| turn 2 \| 200 tool_calls \| DeepInfra \| reasoning \| reasoning\+reasoning_content="" \| 2150 \| 2048 \| 20 \| 40 \| \$0\.00009 \|/);
 	});
@@ -460,7 +460,7 @@ describe("the probe's requests against the mock", () => {
 			const glm = await runReplay(client, GLM, "max", "n5");
 			assert.equal(glm.withField.status, 400);
 			assert.match(glm.withField.error ?? "", /^400: \{"message":"Provider returned error","code":400\}/);
-			assert.match(replayVerdict({ model: GLM, modelName: "GLM 5.3", ...glm }), /^failed both ways/);
+			assert.match(replayVerdict({ model: GLM, modelName: "GLM 5.4", ...glm }), /^failed both ways/);
 		} finally {
 			refuseGlmReplay = false;
 		}

@@ -36,7 +36,7 @@ import type { Paint } from "../extensions/lib/bird.ts";
 
 const tag: Paint = (color, text) => `<${color}>${text}</>`;
 
-/** weaver's settings (agent/settings.json) and the 1,048,576-token window of Flash, GLM 5.3 and Kimi K3.1 Pro. */
+/** weaver's settings (agent/settings.json) and the 1,048,576-token window of Flash, GLM 5.4 and Kimi K3.1 Pro. */
 const WEAVER = { modelOverrides: { "router/escalate": { reserveTokens: 800_000 } } };
 const ROUTER = { provider: "router", id: "escalate" };
 const WINDOW = 1_048_576;
@@ -53,7 +53,7 @@ describe("compaction point", () => {
 	});
 
 	it("falls back to reserveTokens, then to Pi's default, like Pi's getCompactionSettings", () => {
-		const flash = { provider: "openrouter", id: "deepseek/deepseek-v4.1-flash-1017" };
+		const flash = { provider: "openrouter", id: "deepseek/deepseek-v4.1-flash-1214" };
 		assert.deepEqual(compactionPoint({ ...WEAVER, reserveTokens: 50_000 }, flash, WINDOW), {
 			window: WINDOW,
 			reserve: 50_000,
@@ -343,7 +343,7 @@ describe("/meter", () => {
 	});
 
 	it("names the reserve's source", () => {
-		const flash = { provider: "openrouter", id: "deepseek/deepseek-v4.1-flash-1017" };
+		const flash = { provider: "openrouter", id: "deepseek/deepseek-v4.1-flash-1214" };
 		const point = compactionPoint(undefined, flash, WINDOW);
 		assert.match(meterReport("context", { context: { tokens: 0, point }, sessionCost: 0 }), /reserve 16k \(Pi default\)$/);
 	});

@@ -10,15 +10,15 @@
  *   round 2, when the agent repeats the same tool call three times, fails three edits on one
  *   file, or fails five tool calls in a row. It stays there until your next prompt.
  * - /hard keeps the strong model on for every prompt until /flash.
- * - /strong glm|kimi picks the strong model: GLM 5.3 (default) or Kimi K3.1 Pro. Without an
+ * - /strong glm|kimi picks the strong model: GLM 5.4 (default) or Kimi K3.1 Pro. Without an
  *   argument it shows the current choice. Like /hard it only switches and sends no message.
- * - A conversation with images can only escalate when the strong model reads images: GLM 5.3
- *   does not, Kimi K3.1 Pro does. Otherwise the session stays on Flash.
- * - A strong model missing from the registry (ZDR may leave no provider) falls back to GLM 5.3,
+ * - A conversation with images can only escalate when the strong model reads images, as GLM 5.4
+ *   and Kimi K3.1 Pro both do (GLM 5.3 did not). Otherwise the session stays on Flash.
+ * - A strong model missing from the registry (ZDR may leave no provider) falls back to GLM 5.4,
  *   then to Flash, with one notice. The router never throws for a missing model.
  * - A strong model that fails at request time for a routing or request-shape reason (OpenRouter
  *   answers "No endpoints found", or the provider rejects the request with HTTP 400) is ruled
- *   out for this process: the run continues on GLM 5.3, then on Flash, with one notice, and
+ *   out for this process: the run continues on GLM 5.4, then on Flash, with one notice, and
  *   later escalations skip it. `/strong <model>` picks it again. Pi does not retry such errors
  *   itself, so the router drops the failed attempt at `agent_before_settle` and continues; where
  *   Pi does retry ("Provider returned error"), the router switches models in the retry.
@@ -201,7 +201,7 @@ export default function (pi: ExtensionAPI) {
 	pi.registerVirtualModel<RouterState>({
 		provider: ROUTER_PROVIDER,
 		id: ROUTER_ID,
-		name: "Escalate (DeepSeek V4.1 Flash, GLM 5.3 or Kimi K3.1 Pro steps in)",
+		name: "Escalate (DeepSeek V4.1 Flash, GLM 5.4 or Kimi K3.1 Pro steps in)",
 		// The router decides the effort; the selected level is not used.
 		thinkingLevels: ["high"],
 		contextWindow: 1_048_576,
@@ -226,7 +226,7 @@ export default function (pi: ExtensionAPI) {
 			}
 
 			/**
-			 * The strong model that can actually serve: the chosen one, else GLM 5.3, else none
+			 * The strong model that can actually serve: the chosen one, else GLM 5.4, else none
 			 * (Flash takes over). Models that failed at request time are skipped; each model
 			 * missing from the registry is reported once.
 			 */

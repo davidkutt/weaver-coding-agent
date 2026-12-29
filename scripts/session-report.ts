@@ -193,7 +193,8 @@ function stableJson(value: unknown): string {
 }
 
 const SAFETY_PREFIX = "Blocked by safety-gate: ";
-const STRONG_IDS = new Set(Object.values(STRONG_MODELS).map((model) => model.id));
+/** The strong models by ID, plus GLM 5.3 (the default until 29.12.2026), so switches in older sessions keep their requests and cost. */
+const STRONG_IDS = new Set([...Object.values(STRONG_MODELS).map((model) => model.id), "z-ai/glm-5.3"]);
 
 /** A switch to the strong model that is still running: it ends with the next typed prompt. */
 interface OpenSwitch {
@@ -641,7 +642,7 @@ const pct = (part: number, whole: number) => (whole ? `${Math.round((part / whol
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : word.endsWith("ch") ? "es" : "s"}`;
 
-/** One line per reason and strong model, e.g. `gate, GLM 5.3: 3 switches, 2 green, 1 handed back; …`. */
+/** One line per reason and strong model, e.g. `gate, GLM 5.4: 3 switches, 2 green, 1 handed back; …`. */
 export function outcomeLine(outcome: EscalationOutcome): string {
 	const results = [
 		outcome.green ? `${outcome.green} green` : "",

@@ -35,7 +35,7 @@ export interface ChatMessage {
 }
 
 export interface MockRequest {
-	/** OpenRouter model ID, e.g. `z-ai/glm-5.3`. */
+	/** OpenRouter model ID, e.g. `z-ai/glm-5.4`. */
 	model: string;
 	/** `reasoning.effort` as Pi sent it. */
 	effort: string | undefined;

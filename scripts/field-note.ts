@@ -28,7 +28,7 @@ const WEAVER = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 export interface Role {
 	name: string;
-	/** Model as the role file names it, e.g. `openrouter/z-ai/glm-5.3`. */
+	/** Model as the role file names it, e.g. `openrouter/z-ai/glm-5.4`. */
 	model: string;
 	thinking: string;
 }

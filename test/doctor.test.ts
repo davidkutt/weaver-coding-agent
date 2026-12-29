@@ -384,7 +384,7 @@ describe("scripts/doctor.sh", () => {
 		assert.match(noGlm.line(`openrouter/${GLM}`), /^FAIL .*is not in pi --list-models\. Fix: pi update --models/);
 		const noKimi = doctor({ env: { STUB_PI_MODELS: `${FLASH} ${GLM}` } });
 		assert.equal(noKimi.status, 0, noKimi.stdout);
-		assert.match(noKimi.line(`openrouter/${KIMI}`), /^WARN .*falls back to GLM 5\.3\. Fix: pi update --models/);
+		assert.match(noKimi.line(`openrouter/${KIMI}`), /^WARN .*falls back to GLM 5\.4\. Fix: pi update --models/);
 		// The ID has to be listed under openrouter, not under another provider or as a prefix.
 		const elsewhere = doctor({ env: { STUB_PI_MODELS: `${FLASH}x ${KIMI}`, STUB_FOREIGN_MODEL: GLM } });
 		assert.ok(elsewhere.line(`openrouter/${FLASH} `).startsWith("FAIL  "));

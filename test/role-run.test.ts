@@ -27,8 +27,8 @@ import {
 } from "../extensions/lib/role-run.ts";
 
 const WEAVER = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const FLASH = "openrouter/deepseek/deepseek-v4.1-flash-1017";
-const GLM = "openrouter/z-ai/glm-5.3";
+const FLASH = "openrouter/deepseek/deepseek-v4.1-flash-1214";
+const GLM = "openrouter/z-ai/glm-5.4";
 const KIMI = "openrouter/moonshotai/kimi-k3.1-pro";
 
 /** Reads the checkout's own files, as scripts/role-args.ts does. */
@@ -240,7 +240,7 @@ describe("planRoleRun", () => {
 	});
 
 	it("refuses a model outside enabledModels and names the allowed ones", () => {
-		for (const model of ["router/escalate", "openrouter/openai/gpt-5", "glm", "z-ai/glm-5.3", `${GLM}:high`]) {
+		for (const model of ["router/escalate", "openrouter/openai/gpt-5", "glm", "z-ai/glm-5.4", `${GLM}:high`]) {
 			rejects({ role: "planner", model }, new RegExp(`--model ${model.replace(/[/.]/g, "\\$&")} is not allowed; use one of ${FLASH}, ${GLM}, ${KIMI}`));
 		}
 	});
@@ -336,7 +336,7 @@ describe("piArgs", () => {
 		]);
 	});
 
-	it("planner: GLM 5.3 at max by default, no bash", () => {
+	it("planner: GLM 5.4 at max by default, no bash", () => {
 		assert.deepEqual(piArgs(plan({ role: "planner" }), task), [
 			...common(GLM, "max", "read,grep,find,ls,mcp__kb__query,mcp__kb__get,tool_search"),
 			"--system-prompt",

@@ -5,7 +5,7 @@
  *
  * - It looks around while the agent reads, pecks while it edits or writes, drums while bash runs,
  *   blinks while it thinks, and listens at the trunk while the run settles.
- * - It turns red while the strong model (GLM 5.3 or Kimi K3.1 Pro) answers, and drums fast and
+ * - It turns red while the strong model (GLM 5.4 or Kimi K3.1 Pro) answers, and drums fast and
  *   yellow in a repair round of the quality gate. The footer names the strong model and the round.
  * - After a run the footer keeps the result: gate ok with its seconds, gate red, stopped, or done.
  * - The perch (interactive mode only) is five rows above the editor and always visible: every edit

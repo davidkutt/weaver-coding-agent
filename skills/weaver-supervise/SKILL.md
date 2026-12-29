@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # Supervise a weaver session
 
-weaver (Pi with DeepSeek V4.1 Flash and a strong model, GLM 5.3 or Kimi K3.1 Pro, configured in `~/dev/weaver`) does the work in this repository. You watch. The point of the session is to find out what weaver can do, so do not fix what weaver should fix.
+weaver (Pi with DeepSeek V4.1 Flash and a strong model, GLM 5.4 or Kimi K3.1 Pro, configured in `~/dev/weaver`) does the work in this repository. You watch. The point of the session is to find out what weaver can do, so do not fix what weaver should fix.
 
 `<repo>` below is the repository's directory name (`basename "$PWD"`). The commands are the same in bash, zsh and fish.
 

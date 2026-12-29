@@ -138,7 +138,7 @@ describe("perch poses", () => {
 		const { state, clock } = play(...start(), [1100, { type: "model", modelId: GLM }]);
 		const lines = perch(state, clock, 1100, 80, tag);
 		assert.ok(lines[1].includes("<error>( @ =></>"));
-		assert.ok(untag(lines[1]).includes("< GLM 5.3 is thinking    )"));
+		assert.ok(untag(lines[1]).includes("< GLM 5.4 is thinking    )"));
 	});
 
 	it("keeps the bubble's width while the thinking dots count up", () => {
@@ -350,9 +350,9 @@ describe("perch meter bubbles", () => {
 
 	it("adds the run's cost to the strong model's thinking", () => {
 		const { state, clock } = play(...start(), [1100, { type: "model", modelId: GLM }]);
-		assert.deepEqual(bubbleFor(state, clock, 1100 + 3 * 350, view(0.2, { runCost: 0.012 })), { text: "GLM 5.3 is thinking... $0.012", color: "error" });
-		assert.equal(bubbleFor(state, clock, 1100, view(0.2, { runCost: 0.012 }))?.text, "GLM 5.3 is thinking    $0.012", "the dots keep the width");
-		assert.equal(bubbleFor(state, clock, 1100, view(0.2, { runCost: 0 }))?.text, "GLM 5.3 is thinking   ");
+		assert.deepEqual(bubbleFor(state, clock, 1100 + 3 * 350, view(0.2, { runCost: 0.012 })), { text: "GLM 5.4 is thinking... $0.012", color: "error" });
+		assert.equal(bubbleFor(state, clock, 1100, view(0.2, { runCost: 0.012 }))?.text, "GLM 5.4 is thinking    $0.012", "the dots keep the width");
+		assert.equal(bubbleFor(state, clock, 1100, view(0.2, { runCost: 0 }))?.text, "GLM 5.4 is thinking   ");
 		const flash = play(...start());
 		assert.equal(bubbleFor(flash.state, flash.clock, 1000, view(0.2, { runCost: 0.012 }))?.text, "hmm   ");
 	});

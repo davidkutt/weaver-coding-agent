@@ -1,18 +1,18 @@
 /** Pure routing decisions for router.ts, kept free of Pi types so they can be unit-tested. */
 
 export const PROVIDER = "openrouter";
-export const FLASH = "deepseek/deepseek-v4.1-flash-1017";
-export const GLM = "z-ai/glm-5.3";
+export const FLASH = "deepseek/deepseek-v4.1-flash-1214";
+export const GLM = "z-ai/glm-5.4";
 export const KIMI = "moonshotai/kimi-k3.1-pro";
 
 /**
- * The model the router calls in for /plan, escalations and /hard. GLM 5.3 is the default;
+ * The model the router calls in for /plan, escalations and /hard. GLM 5.4 is the default;
  * `/strong kimi` swaps in Kimi K3.1 Pro so the two can be compared on the same steps.
  */
 export type Strong = "glm" | "kimi";
 
 export const STRONG_MODELS: Record<Strong, { id: string; name: string }> = {
-	glm: { id: GLM, name: "GLM 5.3" },
+	glm: { id: GLM, name: "GLM 5.4" },
 	kimi: { id: KIMI, name: "Kimi K3.1 Pro" },
 };
 
@@ -76,7 +76,7 @@ export function strongByModelId(id: string): Strong | undefined {
 }
 
 /**
- * The strong models worth trying, in order: the selected one, then the default (GLM 5.3),
+ * The strong models worth trying, in order: the selected one, then the default (GLM 5.4),
  * without the ones ruled out. Empty means Flash takes over.
  */
 export function strongCandidates(selected: Strong, unusable: ReadonlySet<Strong> = new Set()): Strong[] {
@@ -353,7 +353,7 @@ export function decide(input: RouteInput): RouteDecision {
 	}
 
 	// The model that will actually serve the strong tier: the selected one, or the fallback the
-	// registry left us. GLM 5.3 reads no images, and ZDR may leave a model without a provider.
+	// registry left us. A strong model may read no images, and ZDR may leave one without a provider.
 	const strong = input.strongFallback ?? selected;
 	const effective = (candidate: RouterState): Tier => (candidate.tier === "strong" && !input.strongUsable ? "flash" : candidate.tier);
 	const tier = effective(state);

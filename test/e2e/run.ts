@@ -32,9 +32,9 @@ import { MOCK_COLLECTION, MOCK_SNIPPET, MockQmd } from "./mock-qmd.ts";
 const WEAVER = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 // A relative path (`PI_BIN=node_modules/.bin/pi`, AGENTS.md) would be looked up in each scenario's repository.
 const PI = process.env.PI_BIN?.includes("/") ? resolve(process.env.PI_BIN) : (process.env.PI_BIN ?? "pi");
-const GLM = "z-ai/glm-5.3";
+const GLM = "z-ai/glm-5.4";
 const KIMI = "moonshotai/kimi-k3.1-pro";
-const FLASH = "deepseek/deepseek-v4.1-flash-1017";
+const FLASH = "deepseek/deepseek-v4.1-flash-1214";
 const ROUTING = { zdr: true, data_collection: "deny", require_parameters: true };
 const PI_ENV = { OPENROUTER_API_KEY: "sk-or-mock", PI_SKIP_VERSION_CHECK: "1", PI_OFFLINE: "1" };
 const root = mkdtempSync(join(tmpdir(), "weaver-e2e-"));
@@ -560,8 +560,9 @@ const scenarios: [string, () => Promise<void>][] = [
 			const routed = (scenario: string) => requestsFor(scenario).map((request) => `${request.model}:${request.effort}`);
 			assert.deepEqual(routed("router"), [`${FLASH}:high`, `${FLASH}:high`, `${FLASH}:high`], "a code edit does not change the tier");
 			assert.deepEqual(routed("router-plan"), [`${GLM}:max`, `${GLM}:max`], "/plan runs on GLM at max, including its tool calls");
+			for (const request of requestsFor("router-plan")) assert.deepEqual(request.routing, ROUTING, "GLM gets the same provider routing");
 			assert.deepEqual(routed("router-back"), [`${FLASH}:high`]);
-			assert.match(run.stderr, /\[router\] GLM 5\.3 at max \(plan\)/);
+			assert.match(run.stderr, /\[router\] GLM 5\.4 at max \(plan\)/);
 			assert.match(run.stderr, /\[router\] back on DeepSeek V4\.1 Flash/);
 			const sessions = new Set(mock.requests.filter((request) => request.scenario?.startsWith("router")).map((request) => request.sessionId));
 			assert.equal(sessions.size, 1, "switching models keeps the session id");
@@ -578,7 +579,7 @@ const scenarios: [string, () => Promise<void>][] = [
 			assert.ok(round2 > 0, "the gate reached repair round 2");
 			assert.ok(requests.slice(0, round2).every((request) => request.model === FLASH), "Flash until round 2");
 			assert.ok(requests.slice(round2).every((request) => request.model === GLM && request.effort === "max"), "GLM max from round 2");
-			assert.match(run.stderr, /\[router\] GLM 5\.3 at max \(gate: quality gate still red at repair round 2\)/);
+			assert.match(run.stderr, /\[router\] GLM 5\.4 at max \(gate: quality gate still red at repair round 2\)/);
 			// The session report reads the same session back.
 			const { stats } = sessionReport(repo);
 			assert.deepEqual(stats.escalations, { gate: 1 });
@@ -606,7 +607,7 @@ const scenarios: [string, () => Promise<void>][] = [
 			assert.equal(run.code, 0, run.stderr);
 			const routed = requestsFor("router-loop").map((request) => `${request.model}:${request.effort}`);
 			assert.deepEqual(routed, [`${FLASH}:high`, `${FLASH}:high`, `${FLASH}:high`, `${GLM}:max`]);
-			assert.match(run.stderr, /\[router\] GLM 5\.3 at max \(loop: the same bash call 3 times in a row\)/);
+			assert.match(run.stderr, /\[router\] GLM 5\.4 at max \(loop: the same bash call 3 times in a row\)/);
 		},
 	],
 	[
@@ -618,7 +619,7 @@ const scenarios: [string, () => Promise<void>][] = [
 			const routed = (scenario: string) => requestsFor(scenario).map((request) => `${request.model}:${request.effort}`);
 			assert.deepEqual(routed("router-hard"), [`${GLM}:max`, `${GLM}:max`]);
 			assert.deepEqual(routed("router-soft"), [`${FLASH}:high`]);
-			assert.match(run.stderr, /\[router\] GLM 5\.3 at max \(hard\)/);
+			assert.match(run.stderr, /\[router\] GLM 5\.4 at max \(hard\)/);
 		},
 	],
 	[
@@ -682,20 +683,24 @@ const scenarios: [string, () => Promise<void>][] = [
 		},
 	],
 	[
-		"a missing Kimi falls back to GLM 5.3 with one notice, and never throws",
+		"a missing Kimi falls back to GLM 5.4 with one notice, and never throws",
 		async () => {
 			const repo = makeRepo("strong-missing", {}, false);
 			// What ZDR leaving Kimi without a provider looks like: the catalog Pi refreshed for
-			// this key (models-store.json, written by `pi update --models`) has Flash and GLM only.
+			// this key (models-store.json, written by `pi update --models`) has no Kimi. It holds the
+			// predecessors of Flash and GLM only, as a catalog from before their release does: the
+			// models themselves come from agent/models.json.
 			const store = join(agentDir, "models-store.json");
-			writeFileSync(store, JSON.stringify({ openrouter: { models: catalogModels([FLASH, GLM]), checkedAt: Date.now() } }));
+			const saved = catalogModels(["deepseek/deepseek-v4.1-flash-1017", "z-ai/glm-5.3"]);
+			writeFileSync(store, JSON.stringify({ openrouter: { models: saved, checkedAt: Date.now() } }));
 			try {
 				const run = await runPi(repo, ["-p", "/strong kimi", "/plan the next step [scenario:strong-missing]"]);
 				assert.equal(run.code, 0, run.stderr);
 				const routed = requestsFor("strong-missing").map((request) => `${request.model}:${request.effort}`);
 				assert.deepEqual(routed, [`${GLM}:max`], "the plan runs on GLM instead of Kimi");
-				assert.match(run.stderr, /\[router\] openrouter\/moonshotai\/kimi-k3\.1-pro is not available; using GLM 5\.3 instead/);
-				assert.match(run.stderr, /\[router\] GLM 5\.3 at max \(plan\)/);
+				assert.deepEqual(requestsFor("strong-missing")[0].routing, ROUTING, "a model from agent/models.json gets the provider routing too");
+				assert.match(run.stderr, /\[router\] openrouter\/moonshotai\/kimi-k3\.1-pro is not available; using GLM 5\.4 instead/);
+				assert.match(run.stderr, /\[router\] GLM 5\.4 at max \(plan\)/);
 				assert.doesNotMatch(run.stderr, /router\/escalate: n(either|one)/, "the router does not throw");
 			} finally {
 				rmSync(store, { force: true });
@@ -703,7 +708,7 @@ const scenarios: [string, () => Promise<void>][] = [
 		},
 	],
 	[
-		"a strong model without an endpoint (404) is ruled out: the run continues on GLM 5.3 with one notice, and later escalations skip it",
+		"a strong model without an endpoint (404) is ruled out: the run continues on GLM 5.4 with one notice, and later escalations skip it",
 		async () => {
 			const repo = makeRepo("fail-404", {}, false);
 			const run = await runPi(repo, ["-p", "/strong kimi", "/plan the next step [scenario:fail-404]", "[scenario:fail-404-loop] run the script"]);
@@ -718,7 +723,7 @@ const scenarios: [string, () => Promise<void>][] = [
 			assert.deepEqual(routed("fail-404-loop"), [`${FLASH}:high`, `${FLASH}:high`, `${FLASH}:high`, `${GLM}:max`], "a later escalation skips Kimi");
 			const notices = run.stderr.split("\n").filter((line) => /\[router\] .*(failed|not available)/.test(line));
 			assert.equal(notices.length, 1, `exactly one notice, got:\n${notices.join("\n")}`);
-			assert.match(notices[0], /Kimi K3\.1 Pro failed, no endpoint under the routing rules \(404: No endpoints found matching your data policy.*\); using GLM 5\.3 instead/);
+			assert.match(notices[0], /Kimi K3\.1 Pro failed, no endpoint under the routing rules \(404: No endpoints found matching your data policy.*\); using GLM 5\.4 instead/);
 			// The session report counts the fallback on its own line, and the failed request has no provider.
 			const { stats } = sessionReport(repo);
 			assert.deepEqual(stats.fallbacks, [{ ruledOut: "kimi", kind: "routing", tookOver: "glm", count: 1 }]);
@@ -739,8 +744,8 @@ const scenarios: [string, () => Promise<void>][] = [
 			);
 			const notices = run.stderr.split("\n").filter((line) => /\[router\] .*(failed|not available)/.test(line));
 			assert.equal(notices.length, 2, `one notice per model, got:\n${notices.join("\n")}`);
-			assert.match(notices[0], /Kimi K3\.1 Pro failed, .*; using GLM 5\.3 instead/);
-			assert.match(notices[1], /GLM 5\.3 failed, .*; using DeepSeek V4\.1 Flash instead/);
+			assert.match(notices[0], /Kimi K3\.1 Pro failed, .*; using GLM 5\.4 instead/);
+			assert.match(notices[1], /GLM 5\.4 failed, .*; using DeepSeek V4\.1 Flash instead/);
 			assert.deepEqual(sessionReport(repo).stats.fallbacks, [
 				{ ruledOut: "kimi", kind: "routing", tookOver: "glm", count: 1 },
 				{ ruledOut: "glm", kind: "routing", tookOver: "flash", count: 1 },
@@ -760,7 +765,7 @@ const scenarios: [string, () => Promise<void>][] = [
 			assert.deepEqual(models("fail-429"), [GLM, GLM, GLM], "a rate limit does not rule the model out");
 			const notices = run.stderr.split("\n").filter((line) => /\[router\] .*(failed|not available)/.test(line));
 			assert.equal(notices.length, 1, `exactly one notice, got:\n${notices.join("\n")}`);
-			assert.match(notices[0], /Kimi K3\.1 Pro failed, the request was rejected \(400: Provider returned error\); using GLM 5\.3 instead/);
+			assert.match(notices[0], /Kimi K3\.1 Pro failed, the request was rejected \(400: Provider returned error\); using GLM 5\.4 instead/);
 			// A fallback inside Pi's retry is recorded like one the router continued itself.
 			assert.deepEqual(sessionReport(repo).stats.fallbacks, [{ ruledOut: "kimi", kind: "request", tookOver: "glm", count: 1 }]);
 		},
