@@ -1,6 +1,6 @@
 # Runbook weaver V1
 
-Begleitet den „Pi V1 – Konfigurationsplan“ vom 28.10.2026, das Update „GLM 5.3 & DeepSeek über OpenRouter“ vom 30.10.2026 und Strategie A vom 07.11.2026 (DeepSeek V4.1 Flash arbeitet, GLM 5.3 springt ein; Details in [v1-notes.md](v1-notes.md#update-07112026-strategie-a)). Stand ist die Setup-Härtung vom 10.11.2026 ([v1-notes.md](v1-notes.md#update-10112026-setup-härtung-und-modell-passung)). `pi-config` aus dem Plan ist dieses Repo (`weaver`). Die Meilensteine und die Nummern der Abnahmetests (1–13) entsprechen Plan und Update; Test 14 (Knowledge Base im Container) kam am 30.11. dazu. Noch nichts eingerichtet? Dann zuerst der [Setup-Guide](SETUP.md).
+Begleitet den „Pi V1 – Konfigurationsplan“ vom 28.10.2026, das Update „GLM 5.3 & DeepSeek über OpenRouter“ vom 30.10.2026 und Strategie A vom 07.11.2026 (DeepSeek V4.1 Flash arbeitet, GLM springt ein, seit 29.12. in der Version 5.4; Details in [v1-notes.md](v1-notes.md#update-07112026-strategie-a)). Stand ist die Setup-Härtung vom 10.11.2026 ([v1-notes.md](v1-notes.md#update-10112026-setup-härtung-und-modell-passung)). `pi-config` aus dem Plan ist dieses Repo (`weaver`). Die Meilensteine und die Nummern der Abnahmetests (1–13) entsprechen Plan und Update; Test 14 (Knowledge Base im Container) kam am 30.11. dazu. Noch nichts eingerichtet? Dann zuerst der [Setup-Guide](SETUP.md).
 
 **Legende:** ✅ erledigt und getestet · 👤 dein Teil
 
@@ -14,7 +14,7 @@ Alles, was ohne deine Rechner, Repos, Schlüssel und Entscheidungen geht, ist ge
 | M1 Kontext | `APPEND_SYSTEM.md`, AGENTS-Vorlagen, `/plan` `/implement` `/review`, Skills; Pilot-Repos `pecker-api` und `pecker-ml` mit Gerüst und ausgefülltem `AGENTS.md` auf `main` | Test 2 im ersten echten Projekt, granary M3c.2 (M7); die Pilot-Repos bleiben nur noch E2E-Material |
 | M2 Gates | Safety-Gate, Quality-Gate (≤ 2 Runden), `/plan` darf nur `PLAN.md` schreiben; `.pi/gate.json` in beiden Pilot-Repos, Check grün und im Container geprüft | `/trust`, Tests 3–5 in granary (Safety-Tests auf einem Wegwerf-Branch); Vergleich mit pi-project-profile zurückgestellt |
 | M3 RAG | Skill `best-practices`, Server `kb` (QMD auf `localhost:8181`, ohne Anmeldung) in `mcp.json`, Regel „Knowledge base first“ in `APPEND_SYSTEM.md`, Prüfzeile in `doctor.sh`; Stand der Quellen: `kb-sources.sh` (Collections aus QMDs Index-Datei, letzter Pull aus `refresh.json`), Zeilen `kb sources:` in `doctor.sh`, `/kb-status` mit QMDs `status`; gegen einen QMD-Mock getestet | QMD-Dienst auf dem Mac (eigene Aufgabe im Notiz-Repo), `doctor.sh`, Tests 6–7 |
-| M4 Subagents | pi-subagents 0.87.0 geprüft und gepinnt, scout/worker auf V4.1 Flash, planner/reviewer auf GLM 5.3, review-chain, Safety-Gate in Subagents | Test 8 am ersten echten Feature (M7) |
+| M4 Subagents | pi-subagents 0.87.0 geprüft und gepinnt, scout/worker auf V4.1 Flash, planner/reviewer auf GLM 5.4, review-chain, Safety-Gate in Subagents | Test 8 am ersten echten Feature (M7) |
 | M5 Routing | `router/escalate` ist Standard: Flash für jeden Prompt, das starke Modell für `/plan`, rotes Gate in Runde 2, Schleifen und `/hard`; `/strong glm\|kimi` wählt es | Test 9 in echter Arbeit, Schwellen anhand der Session-Reports prüfen, Modellvergleich GLM gegen Kimi an 2–3 echten Schritten |
 | M7 Dogfooding | Checkpoints, `.pi/protect.json`, Session-Report, `/weaver-supervise` und `/weaver-handoff`, Vorlagen für undertext | granary M3c.2 mit weaver bauen, danach undertext, sobald M2 geschrieben ist; nach jeder Session eine Übergabe |
 | M6 Headless | `Dockerfile.pi`, `build-image.sh` (Image mit Commit-Label), `pi-run.sh` (eigener Container-Key aus dem Schlüsselbund, startet kein veraltetes Image), `task.sh` (Setup, `pi update --models`, Pi, Gate-Nachprüfung); Rollenläufe (`--role`, `--model`, `--thinking`, `--base`) gegen den Mock; `kb` im Container über `host.docker.internal`, `query` und `get` für scout, planner und worker | Container-Key in den Schlüsselbund, Image bauen, Tests 10–11 und 14, je Rolle ein echter Lauf |
@@ -70,11 +70,11 @@ Alle Befehle in diesem Runbook laufen in bash, zsh und fish gleich. Wo sich fish
    #   npm:pi-subagents@0.87.0
    ```
 
-   In Pi `/model` öffnen. Ausgewählt ist `router/escalate`; unter `openrouter` stehen `deepseek/deepseek-v4.1-flash-1017`, `z-ai/glm-5.3` und `moonshotai/kimi-k3.1-pro`. Mit Ctrl+P schaltest du genau diese vier durch; die Muster in `enabledModels` mit den Schrägstrichen in den IDs sind getestet. Weitere Modelle (z. B. ein Claude- oder GPT-Modell als Reserve) holst du mit `/model openrouter/<id>`.
+   In Pi `/model` öffnen. Ausgewählt ist `router/escalate`; unter `openrouter` stehen `deepseek/deepseek-v4.1-flash-1214`, `z-ai/glm-5.4` und `moonshotai/kimi-k3.1-pro`. Mit Ctrl+P schaltest du genau diese vier durch; die Muster in `enabledModels` mit den Schrägstrichen in den IDs sind getestet. Weitere Modelle (z. B. ein Claude- oder GPT-Modell als Reserve) holst du mit `/model openrouter/<id>`.
 
    Kimi K3.1 Pro braucht der Router nur nach `/strong kimi` (M5). Fehlt es, läuft alles wie bisher auf GLM; fehlt GLM ebenfalls, bleibt der Router auf Flash und sagt es.
 
-   Fehlt eines der beiden anderen Modelle, filtert es dein Konto heraus, meist wegen ZDR. Am ehesten trifft das `deepseek/deepseek-v4.1-flash-1017`: Diesen Stand bedienen weniger Provider als den vom September. Notfalls in `extensions/lib/router-logic.ts`, `agent/settings.json` und den Agenten `scout`/`worker` auf `deepseek/deepseek-v4.1-flash` zurückgehen. Dann auf der Modellseite bei OpenRouter prüfen, welche Provider ZDR anbieten (siehe „Wenn Anfragen scheitern“ unten).
+   Die beiden anderen Modelle stehen seit dem 29.12. immer in der Liste, weil `agent/models.json` sie selbst einträgt (Pis Katalog in 1.5.0 kennt sie nicht). Fehlen sie trotzdem, ist `models.json` nicht verlinkt (`scripts/doctor.sh`). Ob dein Konto sie zulässt, zeigt erst eine Anfrage: „No endpoints found“ heißt meist, dass mit ZDR kein Provider bleibt (siehe „Wenn Anfragen scheitern“ unten).
 
    Abweichung vom Plan: `pi list` zeigt zwei Einträge, nicht einen. pi-subagents ist schon gepinnt.
 
@@ -229,7 +229,7 @@ Schon erledigt: pi-subagents ist geprüft und auf 0.87.0 gepinnt (Befund in [v1-
    /prompt-workflow review-chain <Aufgabe, z. B. "Füge X hinzu">
    ```
 
-   Die Kette läuft `scout` (DeepSeek V4.1 Flash, `low`) → `planner` (GLM 5.3, `max`) → `worker` (DeepSeek V4.1 Flash, `high`) → `reviewer` (GLM 5.3, `max`). Prüfe:
+   Die Kette läuft `scout` (DeepSeek V4.1 Flash, `low`) → `planner` (GLM 5.4, `max`) → `worker` (DeepSeek V4.1 Flash, `high`) → `reviewer` (GLM 5.4, `max`). Prüfe:
 
    - Jeder Agent auf seinem Modell: `/subagents-fleet` öffnen, den Transcript des Laufs ansehen oder den Session-Report (Abschnitt „By agent“).
    - Der GLM-Reviewer findet Fehler im Flash-Code und ändert keinen Code. Er hat keine Schreib-Tools, nicht einmal `bash`.
@@ -245,40 +245,40 @@ Schon erledigt: pi-subagents ist geprüft und auf 0.87.0 gepinnt (Befund in [v1-
 | Situation | Modell |
 | --- | --- |
 | Jeder Prompt, den du tippst | DeepSeek V4.1 Flash, `high` |
-| `/plan …` samt seinen Tool-Aufrufen | GLM 5.3, `max` |
-| Quality Gate in Reparaturrunde 2 noch rot | GLM 5.3, `max`, bis zu deinem nächsten Prompt |
-| Dreimal derselbe Tool-Aufruf, drei fehlgeschlagene Edits an einer Datei oder fünf fehlgeschlagene Tool-Aufrufe in Folge | GLM 5.3, `max`, bis zu deinem nächsten Prompt |
+| `/plan …` samt seinen Tool-Aufrufen | GLM 5.4, `max` |
+| Quality Gate in Reparaturrunde 2 noch rot | GLM 5.4, `max`, bis zu deinem nächsten Prompt |
+| Dreimal derselbe Tool-Aufruf, drei fehlgeschlagene Edits an einer Datei oder fünf fehlgeschlagene Tool-Aufrufe in Folge | GLM 5.4, `max`, bis zu deinem nächsten Prompt |
 | `/hard` | das starke Modell, `max`, für alle Prompts bis `/flash` |
-| Bilder im Gespräch, und das starke Modell liest keine Bilder | immer Flash (GLM 5.3 liest keine Bilder, Kimi K3.1 Pro schon) |
-| Das starke Modell fehlt in deiner Modellliste | GLM 5.3, sonst Flash, mit einem Hinweis |
-| Das starke Modell scheitert bei der Anfrage: OpenRouter meldet „No endpoints found“ (404), oder der Provider lehnt die Anfrage ab (400) | GLM 5.3, sonst Flash, mit einem Hinweis; der Lauf geht weiter. Das Modell bleibt übersprungen, bis du Pi neu startest oder es mit `/strong <modell>` wieder wählst |
+| Bilder im Gespräch, und das starke Modell liest keine Bilder | immer Flash (GLM 5.4 und Kimi K3.1 Pro lesen beide Bilder, der Fall tritt also zurzeit nicht ein; GLM 5.3 las keine) |
+| Das starke Modell fehlt in deiner Modellliste | GLM 5.4, sonst Flash, mit einem Hinweis |
+| Das starke Modell scheitert bei der Anfrage: OpenRouter meldet „No endpoints found“ (404), oder der Provider lehnt die Anfrage ab (400) | GLM 5.4, sonst Flash, mit einem Hinweis; der Lauf geht weiter. Das Modell bleibt übersprungen, bis du Pi neu startest oder es mit `/strong <modell>` wieder wählst |
 
 Das starke Modell läuft seit dem 10.11. immer auf `max`, Flash bleibt auf `high`. Eine Eskalation heißt, dass Flash schon hängt; dort am Nachdenken zu sparen wäre die falsche Stelle (Begründung in [v1-notes.md](v1-notes.md#update-10112026-setup-härtung-und-modell-passung)).
 
-„Das starke Modell“ ist GLM 5.3, bis du mit `/strong kimi` auf Kimi K3.1 Pro umschaltest:
+„Das starke Modell“ ist GLM 5.4, bis du mit `/strong kimi` auf Kimi K3.1 Pro umschaltest:
 
 | Befehl | Wirkung |
 | --- | --- |
 | `/strong` | zeigt die aktuelle Wahl |
 | `/strong kimi` | der Router holt ab dem nächsten Prompt Kimi K3.1 Pro für `/plan`, Eskalationen und `/hard` |
-| `/strong glm` | zurück zum Standard GLM 5.3 |
+| `/strong glm` | zurück zum Standard GLM 5.4 |
 
 `/strong` schaltet nur um und sendet keine Nachricht, wie `/hard`; den Prompt tippst du danach. Die Wahl steht im Router-State, folgt also `/tree` und übersteht Neustarts. Flash bleibt in jedem Fall das Arbeitsmodell, und der Reviewer bleibt auf GLM (für den Review-Vergleich siehe den Lauf-Override unten).
 
 Steuernachrichten und Follow-ups behalten die aktuelle Stufe; Wiederholungen nach Rate-Limits und Überlast bleiben auf dem Modell, das scheiterte. Jeder Wechsel kostet einen Prompt-Cache-Miss.
 
-1. **Test 9:** Eine Aufgabe von `/plan` bis Umsetzung. Die Fußzeile zeigt erst `escalate • high → z-ai/glm-5.3 • max`, beim nächsten Prompt `… → deepseek/deepseek-v4.1-flash-1017 • high`. Jeder Wechsel erscheint als Hinweis `router: …`.
+1. **Test 9:** Eine Aufgabe von `/plan` bis Umsetzung. Die Fußzeile zeigt erst `escalate • high → z-ai/glm-5.4 • max`, beim nächsten Prompt `… → deepseek/deepseek-v4.1-flash-1214 • high`. Jeder Wechsel erscheint als Hinweis `router: …`.
 2. Nach ein paar Sessions die Session-Reports ansehen (Abschnitt „Router“ und „Tools“): Wie oft musste GLM einspringen, und warum? Springt GLM zu oft ein, ist Flash für die Aufgabe zu schwach (dann `/hard` für solche Aufgaben). Springt GLM nie ein, obwohl Flash hängt, sind die Schwellen zu hoch. Die Schwellen stehen in `extensions/lib/router-logic.ts`.
-3. Ohne Router arbeiten: `/model openrouter/deepseek/deepseek-v4.1-flash-1017` oder `/model openrouter/z-ai/glm-5.3`. Pi schreibt die Auswahl in `agent/settings.json` (Symlink); `git checkout agent/settings.json` stellt den Standard wieder her.
+3. Ohne Router arbeiten: `/model openrouter/deepseek/deepseek-v4.1-flash-1214` oder `/model openrouter/z-ai/glm-5.4`. Pi schreibt die Auswahl in `agent/settings.json` (Symlink); `git checkout agent/settings.json` stellt den Standard wieder her.
 
 ### Modellvergleich GLM gegen Kimi (👤 an 2–3 echten Schritten)
 
-Entschieden am 08.11.: Kimi K3.1 Pro wird an zwei, drei Schritten gegen GLM 5.3 getestet, GLM bleibt der Standard. Nimm echte Schritte aus dem laufenden Projekt (M7), keine erfundenen Aufgaben, und möglichst solche, bei denen GLM sich bisher schwer getan hat. Claude Code trägt die Ergebnisse in die Feldnotiz ein (`/weaver-handoff`, Abschnitt „Model comparison“).
+Entschieden am 08.11.: Kimi K3.1 Pro wird an zwei, drei Schritten gegen GLM getestet (seit 29.12. GLM 5.4), GLM bleibt der Standard. Nimm echte Schritte aus dem laufenden Projekt (M7), keine erfundenen Aufgaben, und möglichst solche, bei denen GLM sich bisher schwer getan hat. Claude Code trägt die Ergebnisse in die Feldnotiz ein (`/weaver-handoff`, Abschnitt „Model comparison“).
 
 **Vergleich beim Planen** (je Schritt):
 
 ```text
-/plan <Schritt>                    # läuft auf GLM 5.3 (Standard)
+/plan <Schritt>                    # läuft auf GLM 5.4 (Standard)
 ```
 ```bash
 cp PLAN.md PLAN.glm.md             # im Terminal oder mit !cp in Pi
@@ -298,7 +298,7 @@ Dann `PLAN.glm.md` und `PLAN.md` vergleichen: Findet der Plan die echte Einschr�
 /run reviewer[model=openrouter/moonshotai/kimi-k3.1-pro:max] "<dieselbe Aufgabe>"
 ```
 
-Der erste Lauf nutzt die Rolle wie konfiguriert (GLM 5.3, `max`), der zweite überschreibt das Modell nur für diesen Lauf; `agent/agents/reviewer.md` bleibt unverändert. Verglichen wird, wer die echten Fehler findet und wer Fehlalarme produziert, nicht wer mehr schreibt.
+Der erste Lauf nutzt die Rolle wie konfiguriert (GLM 5.4, `max`), der zweite überschreibt das Modell nur für diesen Lauf; `agent/agents/reviewer.md` bleibt unverändert. Verglichen wird, wer die echten Fehler findet und wer Fehlalarme produziert, nicht wer mehr schreibt.
 
 **Kosten:** `node ~/dev/weaver/scripts/session-report.ts --cwd "$PWD"` zeigt sie je Modell, der Abschnitt „Router“ zählt die Wechsel je starkem Modell. Kimi kostet beim Output gut das Doppelte von GLM; der Vergleich muss also einen klaren Vorteil zeigen, nicht nur einen Unterschied.
 
@@ -379,7 +379,7 @@ Der erste Lauf nutzt die Rolle wie konfiguriert (GLM 5.3, `max`), der zweite üb
    ```
 
    Erwartung:
-   - Die Ergebniszeile nennt Rolle, Modell und Denkstufe, etwa `result: ok (role scout, model openrouter/deepseek/deepseek-v4.1-flash-1017, thinking low)`. Die Run-ID endet auf die Rolle: `runs/<datum>-pecker-api-scout.jsonl`.
+   - Die Ergebniszeile nennt Rolle, Modell und Denkstufe, etwa `result: ok (role scout, model openrouter/deepseek/deepseek-v4.1-flash-1214, thinking low)`. Die Run-ID endet auf die Rolle: `runs/<datum>-pecker-api-scout.jsonl`.
    - `<id>.stderr.log` beginnt den Lauf mit `=== role: <rolle> model: <provider/id> thinking: <stufe>`; Aufgabe und Prompt stehen dort nie.
    - scout, planner und reviewer sind read-only: Kein `edit`, kein `write`, kein Gate. Danach vergleicht `task.sh` `HEAD` und die getrackten Dateien mit dem Stand vor dem Lauf. Ein neuer Commit oder eine geänderte getrackte Datei heißt Exit-Code 4 und `result: read-only role changed the repository`, die Pfade stehen im Log unter `=== read-only`. Neue ungetrackte Dateien (etwa Caches des Check-Befehls im Review) geben nur eine Warnung.
    - Der worker lässt seine Änderungen im Arbeitsbaum, danach läuft das Gate wie gewohnt. Rollenläufe committen und pushen nie; das Commit machst du oder der Aufrufer.
@@ -480,8 +480,8 @@ Die Beispiele nennen granary; für undertext gilt dasselbe mit `~/dev/undertext`
 
 Für die nächsten Entscheidungen im Planungschat zählen drei Stellen des Reports:
 
-- **Router, „Outcome of the switches“:** eine Zeile je Grund und starkem Modell, etwa `gate, GLM 5.3: 3 switches, 2 green, 1 handed back; 14 strong-model requests, $0.42`. Ein Wechsel reicht bis zu deinem nächsten Prompt; „green“ heißt, der letzte Gate-Lauf in dieser Zeit war grün, „handed back“, dass das Gate rot an dich zurückgab, „without a gate run“, dass kein Gate lief (`/plan`, Fragen, Repos ohne `gate.json`). Daran hängen die Schwellen, der Nutzen von `max` und GLM gegen Kimi.
-- **Router, „Fallbacks at request time“:** eine Zeile je Ausweichen, etwa `Kimi K3.1 Pro ruled out (no endpoint under the routing rules), GLM 5.3 took over: 1×`.
+- **Router, „Outcome of the switches“:** eine Zeile je Grund und starkem Modell, etwa `gate, GLM 5.4: 3 switches, 2 green, 1 handed back; 14 strong-model requests, $0.42`. Ein Wechsel reicht bis zu deinem nächsten Prompt; „green“ heißt, der letzte Gate-Lauf in dieser Zeit war grün, „handed back“, dass das Gate rot an dich zurückgab, „without a gate run“, dass kein Gate lief (`/plan`, Fragen, Repos ohne `gate.json`). Daran hängen die Schwellen, der Nutzen von `max` und GLM gegen Kimi.
+- **Router, „Fallbacks at request time“:** eine Zeile je Ausweichen, etwa `Kimi K3.1 Pro ruled out (no endpoint under the routing rules), GLM 5.4 took over: 1×`.
 - **Providers:** je Modell und OpenRouter-Provider die Anfragen, Anfragefehler, gescheiterten Tool-Aufrufe und gescheiterten Edits der Turns, die dieser Provider bedient hat. Häufen sich die Fehler bei einem Provider, ist das der Anlass, Provider zu pinnen. „–“ steht für Anfragen ohne bekannten Provider: Sessions von vor diesem Stand und Anfragen, die scheiterten, bevor eine Antwort kam. Den Provider liest `extensions/provider-log.ts` aus dem Stream der Antwort; der Report schickt dafür keine Anfrage.
 
 ## Neue Abnahmetests 12 und 13 (👤 je 5 Minuten)
@@ -512,8 +512,8 @@ Den Bericht gibst du dem Planungschat. Was daraus folgt (Provider festlegen, Fla
 
 ## Wenn Anfragen scheitern
 
-- **„No endpoints found …“:** `zdr: true` plus `require_parameters: true` lässt für ein Modell keinen Provider übrig. Trifft es das starke Modell, macht der Router von selbst auf GLM 5.3 weiter, sonst auf Flash, und meldet es einmal (`router: Kimi K3.1 Pro failed, no endpoint under the routing rules (…); using GLM 5.3 instead …`). Trifft es Flash, endet der Lauf mit dem Fehler. Welche Provider ZDR und Tool-Calls anbieten, zeigt `node scripts/probe-openrouter.ts` (Abschnitt „Endpoints“) oder die Modellseite bei OpenRouter. Dann in `agent/models.json` zuerst `require_parameters` entfernen, nur im Notfall `zdr`.
-- **Modell fehlt in `/model`:** Die Liste kommt von OpenRouter (`/models/user`) und spiegelt deine Guardrails. `pi update --models` lädt sie neu.
+- **„No endpoints found …“:** `zdr: true` plus `require_parameters: true` lässt für ein Modell keinen Provider übrig. Trifft es das starke Modell, macht der Router von selbst auf GLM 5.4 weiter, sonst auf Flash, und meldet es einmal (`router: Kimi K3.1 Pro failed, no endpoint under the routing rules (…); using GLM 5.4 instead …`). Trifft es Flash, endet der Lauf mit dem Fehler. Welche Provider ZDR und Tool-Calls anbieten, zeigt `node scripts/probe-openrouter.ts` (Abschnitt „Endpoints“) oder die Modellseite bei OpenRouter. Dann in `agent/models.json` zuerst `require_parameters` entfernen, nur im Notfall `zdr`.
+- **Modell fehlt in `/model`:** Die Liste kommt von OpenRouter (`/models/user`) und spiegelt deine Guardrails. `pi update --models` lädt sie neu. Ausnahme sind Flash 1214 und GLM 5.4: Sie kommen aus `agent/models.json` und stehen auch dann da, wenn dein Konto sie nicht zulässt.
 - **Keine `order`/`sort`-Einträge in `openRouterRouting`:** Sie umgehen das Sticky Routing und kosten Cache-Treffer. `only` und `ignore` sind unproblematisch.
 
 ## Nach jedem Pi- oder Config-Update
@@ -589,5 +589,7 @@ Danach die Abnahmetests 1–14 in der nächsten echten Session wiederholen (gran
 | 30.11.2026 | QMD als MCP-Server | Freigegeben (AGENTS.md, „No new third-party code“). David installiert QMD auf dem Host; es ist keine npm-Abhängigkeit von weaver. |
 | 01.12.2026 | Herkunft Rollenläufe | Ein PR aus Rollenläufen (`pi-run.sh --role`) ist im Review eine dritte Herkunft: `--from role-runs`, im Record `"from":"role-runs"`, neutral für jeden Aufrufer. `patterns` zählt die Herkünfte getrennt und nimmt `--from`. Statt „ein PR – ein Modell“ gilt dort „ein PR – ein Aufrufer“: mehrere Modelle sind Absicht. Läufe aus `--role-logs` gelten als vom Aufrufer bestätigt. Plan: [tasks/role-run-reviews.md](tasks/role-run-reviews.md). |
 | 01.12.2026 | Quelle der Rollenläufe im Review | Pis JSON-Event-Stream `<id>.jsonl`, den `pi-run.sh` ohnehin schreibt, keine zusätzliche Session-Datei neben den Logs. `docker/` bleibt unverändert, das Image muss nicht neu gebaut werden, und auch ältere Läufe lassen sich reviewen. Ein e2e-Szenario vergleicht Stream und Session-Datei, damit ein Pi-Update, das den Stream ändert, auffällt. |
+| 29.12.2026 | Neueste Modelle | `deepseek/deepseek-v4.1-flash-1214` ersetzt 1017, `z-ai/glm-5.4` ersetzt 5.3, im Router und in allen Rollen. Kimi K3.1 Pro bleibt die Option. Denkstufen, Schwellen und Kompaktierung (rund 249k) bleiben. |
+| 29.12.2026 | Modelle, die Pis Katalog fehlen | Eigene Einträge in `agent/models.json` statt eines Pi-Updates oder eines aufgefrischten Katalogs: Sie gelten sofort, offline, im Container und für die Live-Probe, und das ZDR-Routing gilt für sie unverändert. Raus damit beim nächsten Pi-Update, dessen Katalog beide kennt (1.12.0 kennt sie). Befunde in [v1-notes.md](v1-notes.md). |
 
 Alle offenen Fragen des Plans sind damit entschieden. Bewusst offen bis nach der Live-Probe und den ersten echten Sessions: Provider festlegen (`only`, `quantizations`), `DEFAULT_STRONG`, Flashs Denkstufe, die Eskalationsschwellen, Preserved Thinking für GLM und der Vergleich mit pi-project-profile.
