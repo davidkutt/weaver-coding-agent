@@ -184,6 +184,67 @@ else
   fi
 fi
 
+# ------------------------------------------------------------------ zero data retention
+
+# The rules (zdr, data_collection: deny, require_parameters) in the models.json Pi reads, and the check
+# that stops a request without them: listed where Pi loads it from, and tried here on two made-up
+# requests. Nothing is sent.
+agent_dir="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
+if ! have node; then
+  fail "zdr: not checked, node is missing. Fix: brew install node"
+else
+  zdr="$(node --input-type=module -e '
+    import { readFileSync } from "node:fs";
+    import { pathToFileURL } from "node:url";
+    const [weaver, agent] = process.argv.slice(1);
+    const say = (level, text) => console.log(`${level}|zdr: ${text}`);
+    const read = (path) => JSON.parse(readFileSync(path, "utf8"));
+    const guard = await import(pathToFileURL(`${weaver}/extensions/lib/zdr-guard.ts`).href).catch(() => undefined);
+    const names = guard?.RULES ?? "zdr, data_collection: deny, require_parameters";
+
+    const models = `${agent}/models.json`;
+    const restore = `Fix: ${weaver}/scripts/link.sh, or git -C ${weaver} checkout agent/models.json, then restart Pi`;
+    try {
+      const openrouter = read(models).providers?.openrouter ?? {};
+      const base = openrouter.compat?.openRouterRouting;
+      const entries = [...(openrouter.models ?? []), ...Object.entries(openrouter.modelOverrides ?? {}).map(([id, entry]) => ({ ...entry, id }))];
+      const missing = guard?.missingRules(base) ?? [];
+      const without = entries.filter((entry) => guard?.modelProblem({ provider: "openrouter", id: entry.id, api: entry.api ?? "openai-completions", compat: { openRouterRouting: { ...base, ...entry.compat?.openRouterRouting } } }));
+      if (missing.length) say("FAIL", `${models} does not set ${missing.join(", ")} for OpenRouter, so weaver stops every request. ${restore}`);
+      else if (without.length) say("FAIL", `${models} takes the rules from ${without.map((entry) => entry.id).join(", ")}, so weaver stops requests to it. ${restore}`);
+      else if (guard) say("PASS", `${models} sets the rules for OpenRouter (${names})`);
+    } catch (error) {
+      say("FAIL", `${models} is ${error.code === "ENOENT" ? "missing" : "not readable as JSON"}, so no OpenRouter model has the rules (${names}) and weaver stops every request. ${restore}`);
+    }
+
+    const file = "extensions/zdr-guard.ts";
+    const gaps = [];
+    if (!guard) gaps.push(`extensions/lib/zdr-guard.ts does not load`);
+    else {
+      const url = "https://openrouter.ai/api/v1/chat/completions";
+      if (!guard.refusal(url, "POST", "{}") || guard.refusal(url, "POST", JSON.stringify({ provider: guard.REQUIRED_ROUTING }))) gaps.push("it does not tell a request with the rules from one without");
+    }
+    try {
+      if (!readFileSync(`${weaver}/${file}`, "utf8").includes("installGuard()")) gaps.push(`${file} does not install it`);
+      if (!read(`${weaver}/package.json`).pi.extensions.includes(`./${file}`)) gaps.push("package.json does not list it");
+      const settings = read(`${agent}/settings.json`);
+      if (!settings.packages?.includes("~/dev/weaver")) gaps.push(`${agent}/settings.json does not load ~/dev/weaver`);
+      if (!settings.subagents?.defaultSubagentOnlyExtensions?.includes(`~/dev/weaver/${file}`)) gaps.push(`${agent}/settings.json does not load it in subagents`);
+    } catch (error) {
+      gaps.push(`${error.path ?? "a settings file"} cannot be read`);
+    }
+    if (gaps.length) say("FAIL", `the check that stops requests without the rules is not in place: ${gaps.join("; ")}. Until then a Claude model on OpenRouter runs without zero data retention. Fix: git -C ${weaver} status, then ${weaver}/scripts/link.sh`);
+    else say("PASS", `requests to OpenRouter without the rules are stopped (${file}, in sessions and subagents)`);
+  ' "$weaver_dir" "$agent_dir" 2>/dev/null)"
+  [[ -n "$zdr" ]] || fail "zdr: the check gave no answer. Fix: node 22.18 or newer (see above), then run this again"
+  while IFS= read -r line; do
+    case "$line" in
+      PASS\|*) pass "${line#PASS|}" ;;
+      FAIL\|*) fail "${line#FAIL|}" ;;
+    esac
+  done <<<"$zdr"
+fi
+
 # ------------------------------------------------------------------ credentials
 
 if have pi; then

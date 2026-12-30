@@ -15,7 +15,9 @@
  * - A conversation with images can only escalate when the strong model reads images, as GLM 5.4
  *   and Kimi K3.1 Pro both do (GLM 5.3 did not). Otherwise the session stays on Flash.
  * - A strong model missing from the registry (ZDR may leave no provider) falls back to GLM 5.4,
- *   then to Flash, with one notice. The router never throws for a missing model.
+ *   then to Flash, with one notice. A model without the zero-data-retention rules of models.json
+ *   counts as missing. When none is left (models.json is missing or broken), the request ends with
+ *   an error that says so; the router never picks a model outside its own list.
  * - A strong model that fails at request time for a routing or request-shape reason (OpenRouter
  *   answers "No endpoints found", or the provider rejects the request with HTTP 400) is ruled
  *   out for this process: the run continues on GLM 5.4, then on Flash, with one notice, and
@@ -57,6 +59,7 @@ import {
 	strongOf,
 } from "./lib/router-logic.ts";
 import { isPlanCommand } from "./lib/safety-rules.ts";
+import { modelProblem, RULES } from "./lib/zdr-guard.ts";
 
 export const ROUTER_PROVIDER = "router";
 export const ROUTER_ID = "escalate";
@@ -82,8 +85,10 @@ export default function (pi: ExtensionAPI) {
 		else process.stderr.write(`[router] ${message}\n`);
 	}
 
+	/** A model the router may use: in the registry, with the zero-data-retention rules from models.json. */
 	function find(ctx: ExtensionContext, id: string) {
-		return ctx.modelRegistry.find(PROVIDER, id);
+		const model = ctx.modelRegistry.find(PROVIDER, id);
+		return modelProblem(model) ? undefined : model;
 	}
 
 	/**
@@ -241,7 +246,7 @@ export default function (pi: ExtensionAPI) {
 						return { strong: candidate, model };
 					}
 				}
-				if (!warnedMissing.has(wanted)) {
+				if (flash && !warnedMissing.has(wanted)) {
 					warnedMissing.add(wanted);
 					const missing = strongCandidates(wanted)
 						.map((candidate) => `${PROVIDER}/${STRONG_MODELS[candidate].id}`)
@@ -253,18 +258,12 @@ export default function (pi: ExtensionAPI) {
 
 			const resolved = resolveStrong();
 			if (!flash && !resolved) {
-				// Nothing to route to. Pi needs a model, so hand back the first one the registry
-				// has and say why; a thrown error here would end the session.
-				// Never the router itself, which would route to itself.
-				const chat = ctx.modelRegistry.getAvailable().filter((model) => !(model.provider === ROUTER_PROVIDER && model.id === ROUTER_ID));
-				const fallback = chat.find((model) => model.provider === PROVIDER) ?? chat[0];
+				// Nothing to route to, usually because models.json is missing or broken. Any other model
+				// would do without the zero-data-retention rules, so the request ends here.
 				const ids = [FLASH, ...Object.values(STRONG_MODELS).map((model) => model.id)].map((id) => `${PROVIDER}/${id}`).join(", ");
-				if (!fallback) throw new Error(`router/escalate: no model at all in the registry (expected one of ${ids}; check /model and your OpenRouter key)`);
-				if (!warnedNoFlash) {
-					warnedNoFlash = true;
-					tell(ctx, `none of ${ids} is available; using ${fallback.provider}/${fallback.id} (check /model and your OpenRouter key)`);
-				}
-				return { model: fallback, thinkingLevel: "high" };
+				throw new Error(
+					`router/escalate stopped, nothing was sent: none of ${ids} is available with the rules for zero data retention (${RULES}). Usually models.json in Pi's agent directory is missing or broken. Run ~/dev/weaver/scripts/doctor.sh, fix what it reports, then restart Pi.`,
+				);
 			}
 			if (request.reason === "direct") {
 				return { model: (flash ?? resolved!.model)!, thinkingLevel: "high" };

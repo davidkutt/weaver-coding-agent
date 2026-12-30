@@ -34,6 +34,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Api, AssistantMessage, Context, Message, Model, Tool } from "@earendil-works/pi-ai";
 import { FLASH, GLM, KIMI, PROVIDER } from "../extensions/lib/router-logic.ts";
+import { installGuard } from "../extensions/lib/zdr-guard.ts";
 
 const WEAVER = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -547,6 +548,8 @@ export async function createClient(key: string, options: { maxTokens: number; ba
 	const configError = runtime.getError();
 	if (configError) throw new Error(`agent/models.json: ${configError}`);
 	const baseUrl = options.baseUrl ?? runtime.getModel(PROVIDER, FLASH)?.baseUrl ?? "https://openrouter.ai/api/v1";
+	// The probe runs without Pi's extensions: the same check, so PROBE_EXTRA_BODY cannot drop the rules.
+	installGuard([baseUrl]);
 
 	return {
 		baseUrl,

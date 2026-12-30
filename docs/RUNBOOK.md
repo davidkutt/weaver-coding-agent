@@ -6,7 +6,7 @@ Begleitet den „Pi V1 – Konfigurationsplan“ vom 28.10.2026, das Update „G
 
 ## Stand
 
-Alles, was ohne deine Rechner, Repos, Schlüssel und Entscheidungen geht, ist gebaut. Die Verdrahtung ist gegen echtes Pi 1.5.0 getestet. Statt OpenRouter antwortete dabei ein lokaler Mock mit geskripteten Tool-Aufrufen (`npm run e2e`, 27 Szenarien), dazu kommt ein Headless-Lauf im Container (`npm run e2e:docker`). Getestet ist also das Verhalten von Pi und der Config: welche Modelle mit welcher Denkstufe angefragt werden und dass die Routing-Vorgaben in jeder Anfrage stehen. Nicht getestet ist das Urteil der echten Modelle und was OpenRouter mit den Vorgaben macht. Dafür sind die Abnahmetests unten da und die [Live-Probe](#live-probe-gegen-openrouter--5-minuten-ein-paar-cent), die du selbst startest.
+Alles, was ohne deine Rechner, Repos, Schlüssel und Entscheidungen geht, ist gebaut. Die Verdrahtung ist gegen echtes Pi 1.5.0 getestet. Statt OpenRouter antwortete dabei ein lokaler Mock mit geskripteten Tool-Aufrufen (`npm run e2e`, 32 Szenarien), dazu kommt ein Headless-Lauf im Container (`npm run e2e:docker`). Getestet ist also das Verhalten von Pi und der Config: welche Modelle mit welcher Denkstufe angefragt werden und dass die Routing-Vorgaben in jeder Anfrage stehen. Nicht getestet ist das Urteil der echten Modelle und was OpenRouter mit den Vorgaben macht. Dafür sind die Abnahmetests unten da und die [Live-Probe](#live-probe-gegen-openrouter--5-minuten-ein-paar-cent), die du selbst startest.
 
 | Meilenstein | ✅ Gebaut und getestet | 👤 Dein Teil |
 | --- | --- | --- |
@@ -70,7 +70,7 @@ Alle Befehle in diesem Runbook laufen in bash, zsh und fish gleich. Wo sich fish
    #   npm:pi-subagents@0.87.0
    ```
 
-   In Pi `/model` öffnen. Ausgewählt ist `router/escalate`; unter `openrouter` stehen `deepseek/deepseek-v4.1-flash-1214`, `z-ai/glm-5.4` und `moonshotai/kimi-k3.1-pro`. Mit Ctrl+P schaltest du genau diese vier durch; die Muster in `enabledModels` mit den Schrägstrichen in den IDs sind getestet. Weitere Modelle (z. B. ein Claude- oder GPT-Modell als Reserve) holst du mit `/model openrouter/<id>`.
+   In Pi `/model` öffnen. Ausgewählt ist `router/escalate`; unter `openrouter` stehen `deepseek/deepseek-v4.1-flash-1214`, `z-ai/glm-5.4` und `moonshotai/kimi-k3.1-pro`. Mit Ctrl+P schaltest du genau diese vier durch; die Muster in `enabledModels` mit den Schrägstrichen in den IDs sind getestet. Weitere Modelle holst du mit `/model openrouter/<id>`. Als Reserve taugt zum Beispiel `openrouter/openai/gpt-6.1-sol`: Pi schickt dafür die ZDR-Vorgaben mit, und am 29.12. stand es mit zwei Providern in OpenRouters ZDR-Liste. Claude-Modelle über OpenRouter (`anthropic/…`, `~anthropic/…`) lehnt weaver ab, weil Pi die Vorgaben dort nicht mitschickt (siehe „Wenn Anfragen scheitern“ unten).
 
    Kimi K3.1 Pro braucht der Router nur nach `/strong kimi` (M5). Fehlt es, läuft alles wie bisher auf GLM; fehlt GLM ebenfalls, bleibt der Router auf Flash und sagt es.
 
@@ -512,7 +512,10 @@ Den Bericht gibst du dem Planungschat. Was daraus folgt (Provider festlegen, Fla
 
 ## Wenn Anfragen scheitern
 
-- **„No endpoints found …“:** `zdr: true` plus `require_parameters: true` lässt für ein Modell keinen Provider übrig. Trifft es das starke Modell, macht der Router von selbst auf GLM 5.4 weiter, sonst auf Flash, und meldet es einmal (`router: Kimi K3.1 Pro failed, no endpoint under the routing rules (…); using GLM 5.4 instead …`). Trifft es Flash, endet der Lauf mit dem Fehler. Welche Provider ZDR und Tool-Calls anbieten, zeigt `node scripts/probe-openrouter.ts` (Abschnitt „Endpoints“) oder die Modellseite bei OpenRouter. Dann in `agent/models.json` zuerst `require_parameters` entfernen, nur im Notfall `zdr`.
+- **„No endpoints found …“:** `zdr: true` plus `require_parameters: true` lässt für ein Modell keinen Provider übrig. Trifft es das starke Modell, macht der Router von selbst auf GLM 5.4 weiter, sonst auf Flash, und meldet es einmal (`router: Kimi K3.1 Pro failed, no endpoint under the routing rules (…); using GLM 5.4 instead …`). Trifft es Flash, endet der Lauf mit dem Fehler. Welche Provider ZDR und Tool-Calls anbieten, zeigt `node scripts/probe-openrouter.ts` (Abschnitt „Endpoints“) oder die Modellseite bei OpenRouter. Dann ein anderes Modell nehmen. Eine der drei Vorgaben aus `agent/models.json` zu streichen hilft nicht mehr: weaver hält dann jede Anfrage an.
+- **„weaver stopped this request before it was sent …“ oder „router/escalate stopped, nothing was sent …“:** Die Anfrage hätte die ZDR-Vorgaben nicht enthalten, es ging nichts hinaus. Zwei Ursachen:
+  - Du hast ein Modell gewählt, für das Pi sie nicht mitschickt: Claude über OpenRouter, Bild- und Classifier-Modelle. Anderes Modell nehmen, zum Beispiel `/model router/escalate`. Das gilt auch, wenn du eine alte Session mit so einem Modell fortsetzt.
+  - `~/.pi/agent/models.json` fehlt, ist kaputt oder unvollständig. `~/dev/weaver/scripts/doctor.sh` nennt in den Zeilen `zdr:` den Grund und den Fix. Danach Pi neu starten.
 - **Modell fehlt in `/model`:** Die Liste kommt von OpenRouter (`/models/user`) und spiegelt deine Guardrails. `pi update --models` lädt sie neu. Ausnahme sind Flash 1214 und GLM 5.4: Sie kommen aus `agent/models.json` und stehen auch dann da, wenn dein Konto sie nicht zulässt.
 - **Keine `order`/`sort`-Einträge in `openRouterRouting`:** Sie umgehen das Sticky Routing und kosten Cache-Treffer. `only` und `ignore` sind unproblematisch.
 
@@ -591,5 +594,6 @@ Danach die Abnahmetests 1–14 in der nächsten echten Session wiederholen (gran
 | 01.12.2026 | Quelle der Rollenläufe im Review | Pis JSON-Event-Stream `<id>.jsonl`, den `pi-run.sh` ohnehin schreibt, keine zusätzliche Session-Datei neben den Logs. `docker/` bleibt unverändert, das Image muss nicht neu gebaut werden, und auch ältere Läufe lassen sich reviewen. Ein e2e-Szenario vergleicht Stream und Session-Datei, damit ein Pi-Update, das den Stream ändert, auffällt. |
 | 29.12.2026 | Neueste Modelle | `deepseek/deepseek-v4.1-flash-1214` ersetzt 1017, `z-ai/glm-5.4` ersetzt 5.3, im Router und in allen Rollen. Kimi K3.1 Pro bleibt die Option. Denkstufen, Schwellen und Kompaktierung (rund 249k) bleiben. |
 | 29.12.2026 | Modelle, die Pis Katalog fehlen | Eigene Einträge in `agent/models.json` statt eines Pi-Updates oder eines aufgefrischten Katalogs: Sie gelten sofort, offline, im Container und für die Live-Probe, und das ZDR-Routing gilt für sie unverändert. Raus damit beim nächsten Pi-Update, dessen Katalog beide kennt (1.12.0 kennt sie). Befunde in [v1-notes.md](v1-notes.md). |
+| 29.12.2026 | Anfragen ohne ZDR-Vorgaben | Aus weaver geht keine Anfrage an OpenRouter ohne `zdr`, `data_collection: deny` und `require_parameters`. `extensions/zdr-guard.ts` prüft jede fertige Anfrage und lehnt im Zweifel ab. Claude über OpenRouter ist damit gesperrt statt nachgerüstet: Ob OpenRouter die Vorgaben auf der Anthropic-Schnittstelle durchsetzt, ist nicht belegt. Der Router weicht nicht mehr auf irgendein Modell aus. |
 
 Alle offenen Fragen des Plans sind damit entschieden. Bewusst offen bis nach der Live-Probe und den ersten echten Sessions: Provider festlegen (`only`, `quantizations`), `DEFAULT_STRONG`, Flashs Denkstufe, die Eskalationsschwellen, Preserved Thinking für GLM und der Vergleich mit pi-project-profile.

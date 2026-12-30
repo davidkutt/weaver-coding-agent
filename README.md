@@ -17,6 +17,9 @@ weaver/                  must live at ~/dev/weaver
 ├── package.json              Pi package: extensions, skills, prompts; pi-subagents agent dir
 ├── AGENTS.md                 rules for every agent working on this repo; CLAUDE.md only points here
 ├── extensions/
+│   ├── zdr-guard.ts          stops every request to OpenRouter without the zero-data-retention rules of
+│   │                         agent/models.json: Claude, image and classifier models, a broken models.json;
+│   │                         other providers pass untouched
 │   ├── safety-gate.ts        blocks rm -rf, git push/reset --hard/clean -f, gh merge/review/comment, curl|sh,
 │   │                         writes to .env*/keys/.pi/ and the harness itself (this repo, Pi's and
 │   │                         Claude Code's config dirs, ~/.agents); applies .pi/protect.json;
