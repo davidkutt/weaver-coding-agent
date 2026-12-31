@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,6 +34,7 @@ import {
 import { ruleOf } from "../cursor/lib/log.ts";
 import { patchPaths, workspaceRoots, writePaths } from "../cursor/lib/payload.ts";
 import { beforeReadFile, beforeShellExecution, PRE_TOOL_USE_MATCHER, preToolUse } from "../cursor/lib/permission.ts";
+import { repositoriesFor } from "../cursor/lib/policy.ts";
 import { handle } from "../cursor/lib/run.ts";
 import { isTrusted, worktreeMain } from "../cursor/lib/trust.ts";
 
@@ -416,6 +417,41 @@ describe("cursor adapter: reads", () => {
 			assert.deepEqual(grep({ file_path: join(root, "shortcut") }), { permission: "allow" });
 		}
 		for (const path of ["ext/other.md", "linked/locked.md", "settings.txt", "shortcut/x.ts"]) assert.deepEqual(preToolUse(tool(root, "Read", { file_path: join(root, path) }), ctx).answer, { permission: "allow" }, path);
+	});
+
+	it("asks every repository about a read, also when another one's .pi/protect.json is invalid", () => {
+		const broken = { ".pi/protect.json": '{"read": [' };
+		const strict = { ".pi/protect.json": JSON.stringify({ read: ["secret/**", "other/**"] }) };
+		const ctx = context();
+		const read = (root: string, path: string) => preToolUse(tool(root, "Read", { file_path: join(root, path) }), ctx);
+		// The file lies in the broken repository, and the rule names the link in the other one.
+		const target = repo({ ...broken, "x.md": "" });
+		const root = repo(strict);
+		symlinkSync(target, join(root, "other"));
+		symlinkSync(target, join(root, "free"));
+		denied(read(root, "other/x.md").answer, /read: other\/\*\*/);
+		// The other way round: the link lies in the broken repository, and the rule names the file.
+		const holder = repo(broken);
+		const owner = repo({ ...strict, "secret/x.md": "", "open.md": "" });
+		symlinkSync(owner, join(holder, "other"));
+		denied(read(holder, "other/secret/x.md").answer, /read: secret\/\*\*/);
+		// Where no valid rule speaks against it, the read passes, and the log says that rules were missing.
+		for (const [from, path] of [[root, "free/x.md"], [holder, "other/open.md"]]) {
+			const { answer, entries } = read(from, path);
+			assert.deepEqual(answer, { permission: "allow" }, path);
+			assert.equal(entries[0].rule, "protect-invalid", path);
+		}
+	});
+
+	it("asks every workspace root when it cannot tell which file a path is", () => {
+		const plain = repo();
+		const strict = repo({ ".pi/protect.json": JSON.stringify({ read: ["secret/**"] }), "secret/x.md": "" });
+		assert.deepEqual(repositoriesFor(`/${"a".repeat(5000)}`, [plain, strict]), [undefined, plain, strict]);
+		assert.deepEqual(repositoriesFor(join(plain, "README.md"), [plain, strict]), [plain], "only then");
+		if (process.platform !== "darwin") return;
+		const { dev, ino } = statSync(join(strict, "secret/x.md"), { bigint: true });
+		const payload = { ...tool(plain, "Read", { file_path: `/.vol/${dev}/${ino}` }), workspace_roots: [plain, strict] };
+		denied(preToolUse(payload, context()).answer, /does not tell which file it is/);
 	});
 
 	it("denies a content Grep that can reach a read-protected file and names it; a narrower search passes (C1, X3)", () => {
