@@ -116,6 +116,19 @@ describe("safety gate: the file Pi opens", () => {
 		await blocks("edit", `/.vol/${dev}/${ino}`, "repo/docs/locked.md", /cannot tell which file/);
 	});
 
+	it("in the home directory under macOS's other path keeps its rules and the harness, also while ~/.agents is missing", macOS, () => {
+		tree.file("home/.pi/protect.json", JSON.stringify({ write: ["locked.md"], read: ["holdout.jsonl"] }));
+		assert.ok(!existsSync(join(tree.root, "home/.agents")));
+		const home = `${tree.root}/home`;
+		for (const [cwd, other] of [[`/System/Volumes/Data${home}`, home], [home, `/System/Volumes/Data${home}`]]) {
+			const inHome = loadGate(cwd);
+			for (const path of ["locked.md", `${cwd}/locked.md`, `${other}/locked.md`]) assert.match(inHome.reason("write", path) ?? "passed", /write: locked\.md/, path);
+			for (const path of ["holdout.jsonl", `${other}/holdout.jsonl`]) assert.match(inHome.reason("read", path) ?? "passed", /read: holdout\.jsonl/, path);
+			for (const path of [".agents/skills/x/SKILL.md", `${other}/.agents/skills/x/SKILL.md`]) assert.match(inHome.reason("write", path) ?? "passed", /part of the agent harness/, path);
+			assert.equal(inHome.reason("write", `${other}/notes.md`), undefined);
+		}
+	});
+
 	it("blocks a path that does not tell which file it is", () => {
 		assert.match(gate.reason("write", "file://host/x") ?? "", /cannot tell which file file:\/\/host\/x is/);
 	});
@@ -190,7 +203,8 @@ describe("safety gate: the file a shell command writes or reads", () => {
 		}
 		const commands = ["npm test 2>&1 | tail -5", "cat .env", "cat evals/dev.jsonl", "cat shortcut/open.md", "ls linked", "ls packages/@scope/x node_modules/@types/node", "cp docs/locked.md /tmp/copy.md", "curl -s https://example.com/a.json"];
 		for (const command of commands) assert.equal(gate.command(command), undefined, command);
-		// A word too long for a path is data.
-		assert.equal(gate.command(`echo ${"QUJD/".repeat(2000)} | base64 -d`), undefined);
+		// A word too long for a path is data, also where a path to write would stand.
+		const long = "QUJD/".repeat(2000);
+		for (const command of [`echo ${long} | base64 -d`, `cat > page.xml <<'EOF'\n<data>${long}</data>\nEOF`, `sed -i s/a/${long}/ src/app.ts`]) assert.equal(gate.command(command), undefined, command.slice(0, 60));
 	});
 });

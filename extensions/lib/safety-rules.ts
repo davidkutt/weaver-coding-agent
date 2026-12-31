@@ -240,8 +240,10 @@ export function protectedFileReason(access: "read" | "write", path: string, poli
 	if (written || !cleaned || !policy?.names || (access === "read" && !policy.read.length)) return written;
 	const absolute = absolutePath(cleaned, policy.cwd);
 	if (OPEN_DESCRIPTOR.test(absolute)) return undefined;
-	// Nothing opens a path this long, and in a command such a word is data, for example base64.
-	if (access === "read" && Buffer.byteLength(absolute) > MAX_PATH_BYTES) return undefined;
+	// Nothing opens a path this long, and in a command such a word is data, for example base64. To write,
+	// the word itself has to be that long: from deep inside a folder the system opens a shorter one.
+	const tooLong = (value: string) => Buffer.byteLength(value) > MAX_PATH_BYTES;
+	if (tooLong(absolute) && (access === "read" || tooLong(cleaned))) return undefined;
 	let names: readonly string[];
 	try {
 		names = policy.names(absolute);

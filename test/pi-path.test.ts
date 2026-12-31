@@ -107,6 +107,17 @@ describe("linkNames, fileNames and openedNames", () => {
 		const names = openedNames("write", "@other/a.md", tree.root, [tree.dir("known")]);
 		assert.deepEqual(names, [join(tree.root, "other/a.md"), join(tree.root, "known/a.md")]);
 	});
+	it("knows a directory by every path it has in the list, also as the place of one that does not exist yet", () => {
+		// Pi in the home directory, which it knows by another path, while ~/.agents is missing.
+		tree.file("home/a.md");
+		tree.link("home2", "home");
+		const at = (rel: string) => join(tree.root, rel);
+		const dirs = [at("home2"), at("home/.agents")];
+		for (const known of [dirs, dirs.toReversed()]) {
+			assert.deepEqual(new Set(fileNames(at("home/a.md"), known)), new Set([at("home/a.md"), at("home2/a.md")]), "the repository's rules see the file");
+			assert.ok(fileNames(at("home2/.agents/skills/x.md"), known).includes(at("home/.agents/skills/x.md")), "and so does the harness");
+		}
+	});
 	it("takes the path literally in fileNames: Pi's spellings are Pi's", () => {
 		assert.deepEqual(fileNames(join(tree.root, "@other/a.md"), []), [join(tree.root, "@other/a.md")]);
 	});

@@ -178,6 +178,18 @@ describe("bashCommandReason with a repository policy", () => {
 	for (const command of allowed) {
 		it(`allows: ${command}`, () => assert.equal(bashCommandReason(command, policy()), undefined, command));
 	}
+	it("lets output go to the streams the process has open, which may name no file (Linux: /proc/self/fd/2 is a pipe)", () => {
+		const unclear = policy({ names: () => { throw new Error("no real path"); } });
+		for (const path of ["/dev/stderr", "/dev/stdout", "/dev/stdin", "/dev/fd/2", "/dev/fd/63"]) {
+			for (const command of [`npm test > ${path}`, `ls | tee ${path}`, `cat < ${path}`]) assert.equal(bashCommandReason(command, unclear), undefined, command);
+		}
+		for (const path of ["/dev/stderr.txt", "/dev/fd/2x", "/dev/fd", "/work/dev/stderr"]) assert.match(bashCommandReason(`npm test > ${path}`, unclear) ?? "passed", /does not tell which file it is/, path);
+	});
+	it("takes a word for data only when it is itself too long for a path, not when the folder is deep", () => {
+		const deep = policy({ cwd: `/${"a".repeat(4090)}`, names: () => { throw new Error("too long"); } });
+		assert.match(bashCommandReason("echo x > link.txt", deep) ?? "passed", /link\.txt does not tell which file it is/);
+		assert.equal(bashCommandReason(`echo x > ${"b".repeat(4097)}`, deep), undefined);
+	});
 	it("keeps the built-in rules without a policy", () => {
 		assert.equal(bashCommandReason("pnpm eval --split test"), undefined);
 		assert.ok(bashCommandReason("git push"));
