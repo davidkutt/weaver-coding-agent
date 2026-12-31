@@ -102,6 +102,25 @@ const UNDERTEXT_LIKE = {
 	"src/x.ts": 'export const greeting = "hello";\n',
 };
 
+/**
+ * A repository with links: to a secret, to a protected file, to a folder, out of the repository and
+ * into another one. Its rules name some of the links themselves.
+ */
+function linkedRepo() {
+	const outside = scratch("weaver-cursor-outside-");
+	write(outside, { "locked.md": "", "holdout.jsonl": "{}\n", "other.md": "" });
+	const other = repo({ ".pi/protect.json": JSON.stringify({ write: ["docs/**"] }), "docs/x.md": "", "open/x.md": "", "src/x.ts": "" });
+	const root = repo({
+		".pi/protect.json": JSON.stringify({ write: ["docs/locked.md", "linked/locked.md", "own.md", "other/open/**"], read: ["ext/holdout.jsonl"] }),
+		"docs/locked.md": "",
+		"src/x.ts": "",
+	});
+	write(root, { ".env": "" });
+	const links = { "settings.txt": ".env", "later.txt": ".env.local", "alias.md": "docs/locked.md", shortcut: "src", linked: outside, ext: outside, "own.md": join(outside, "other.md"), other };
+	for (const [path, target] of Object.entries(links)) symlinkSync(target, join(root, path));
+	return { root, other, outside };
+}
+
 function denied(answer: Record<string, unknown>, pattern: RegExp) {
 	assert.equal(answer.permission, "deny", JSON.stringify(answer));
 	assert.match(String(answer.user_message), pattern);
@@ -281,6 +300,66 @@ describe("cursor adapter: writes and deletes", () => {
 		denied(preToolUse(tool("/Users/someone/dev/demo", "Write", { file_path: join(worktree, ".pi/gate.json"), content: "x" }), ctx).answer, /\.pi\//);
 	});
 
+	it("follows links: to a secret, to a file that does not exist yet, out of the repository and into another one", () => {
+		const { root, other, outside } = linkedRepo();
+		const ctx = context();
+		const cases: [string, string, string][] = [
+			["settings.txt", "env-file", root],
+			["later.txt", "env-file", root],
+			["alias.md", "protect-write", root],
+			["linked/locked.md", "protect-write", root],
+			["own.md", "protect-write", root],
+			["other/docs/x.md", "protect-write", other],
+			["other/open/x.md", "protect-write", root],
+		];
+		for (const [path, rule, denying] of cases) {
+			for (const [name, input] of [["Write", { file_path: join(root, path), content: "x" }], ["Delete", { file_path: join(root, path) }], ["ApplyPatch", { input: `*** Begin Patch\n*** Update File: ${path}\n*** End Patch\n` }]] as const) {
+				const { answer, entries } = preToolUse(tool(root, name, input), ctx);
+				denied(answer, /./);
+				assert.deepEqual([entries[0].rule, entries[0].repo], [rule, denying], `${name} ${path}`);
+			}
+		}
+		// The repository that holds the link counts without being a workspace root, too (X12).
+		const elsewhere = repo();
+		for (const path of ["linked/locked.md", "other/open/x.md"]) {
+			assert.equal(preToolUse(tool(elsewhere, "Write", { file_path: join(root, path), content: "x" }), ctx).entries[0].rule, "protect-write", path);
+		}
+		// Free: links that lead to nothing protected, new files in new folders, and a name with @, which Cursor does not strip.
+		for (const path of ["shortcut/x.ts", "linked/other.md", "other/src/x.ts", "new/dir/x.ts", "src/x.ts", "@.env", "@types/x.d.ts", "packages/@scope/x.ts"]) {
+			const { answer, entries, touched } = preToolUse(tool(root, "Write", { file_path: join(root, path), content: "x" }), ctx);
+			assert.deepEqual(answer, { permission: "allow" }, path);
+			const home = path.startsWith("other/") ? other : path.startsWith("linked/") ? undefined : root;
+			assert.deepEqual([entries[0].repo, touched], [home, home ? [home] : undefined], `${path} changes the repository it lies in`);
+		}
+		assert.deepEqual(preToolUse(tool(root, "Write", { file_path: join(outside, "locked.md"), content: "x" }), ctx).answer, { permission: "allow" }, "the rule names the link, not its target");
+	});
+
+	it("holds shell commands to the same rules for links", () => {
+		const { root } = linkedRepo();
+		const ctx = context();
+		for (const [command, rule] of [["echo x > settings.txt", "env-file"], ["ls | tee -a later.txt", "env-file"], ["cp src/x.ts own.md", "protect-write"], ["cat ext/holdout.jsonl", "protect-read"]]) {
+			const { answer, entries } = beforeShellExecution(shell(root, command), ctx);
+			denied(answer, /./);
+			assert.equal(entries[0].rule, rule, command);
+		}
+		for (const command of ["echo x > shortcut/x.ts", "echo x > linked/other.md", "npm test 2> /dev/stderr"]) assert.deepEqual(beforeShellExecution(shell(root, command), ctx).answer, { permission: "allow" }, command);
+	});
+
+	it("recognizes a folder without git and Cursor's worktrees under macOS's other path to them", { skip: process.platform === "darwin" ? false : "macOS file system" }, () => {
+		const plain = scratch();
+		write(plain, { ".pi/protect.json": JSON.stringify({ write: ["docs/**"], read: ["ext/**"] }), "docs/x.md": "", "src/x.ts": "" });
+		const data = (path: string) => `/System/Volumes/Data${path}`;
+		const ctx = context(scratch("weaver-stra\u00DFe-"));
+		denied(preToolUse(tool(plain, "Write", { file_path: data(join(plain, "docs/x.md")), content: "x" }), ctx).answer, /write: docs/);
+		denied(preToolUse(tool(plain, "Read", { file_path: data(join(plain, "ext/x.md")) }), ctx).answer, /read: ext/);
+		denied(preToolUse(tool(plain, "Write", { file_path: data(join(ctx.home, ".cursor/rules/x.mdc")), content: "x" }), ctx).answer, /agent harness/);
+		const worktree = join(ctx.home, ".cursor/worktrees/demo/feat-x");
+		write(worktree, { ".git": "gitdir: /Users/someone/dev/demo/.git/worktrees/feat-x\n", "src/x.ts": "" });
+		for (const root of [plain, worktree]) {
+			for (const path of [join(root, "src/x.ts"), data(join(root, "src/x.ts"))]) assert.deepEqual(preToolUse(tool(root, "Write", { file_path: path, content: "x" }), ctx).answer, { permission: "allow" }, path);
+		}
+	});
+
 	it("finds the paths of other edit tools, apply-patch bodies included, and blocks a write it cannot place", () => {
 		assert.deepEqual(patchPaths("*** Begin Patch\n*** Update File: src/a.ts\n@@\n-x\n+y\n*** Add File: .pi/gate.json\n+{}\n*** End Patch\n"), ["src/a.ts", ".pi/gate.json"]);
 		assert.deepEqual(writePaths({ path: "a.ts", paths: ["b.ts"] }).sort(), ["a.ts", "b.ts"]);
@@ -319,6 +398,24 @@ describe("cursor adapter: reads", () => {
 		assert.equal(read.answer.agent_message, undefined);
 		assert.deepEqual(read.entries, [{ event: "beforeReadFile", decision: "deny", rule: "protect-read", repo: root, path: file }]);
 		assert.deepEqual(beforeReadFile({ ...common([root], "beforeReadFile"), file_path: join(root, "src/x.ts"), content: "x" }, context()).answer, { permission: "allow" });
+	});
+
+	it("denies reads and searches through a protected path that is itself a link, with and without the repository as a root", () => {
+		const { root } = linkedRepo();
+		const ctx = context();
+		const file = join(root, "ext/holdout.jsonl");
+		for (const workspace of [root, repo()]) {
+			denied(preToolUse(tool(workspace, "Read", { file_path: file }), ctx).answer, /read: ext\/holdout\.jsonl/);
+			for (const event of ["beforeReadFile", "beforeTabFileRead"] as const) {
+				denied(beforeReadFile({ ...common([workspace], event), file_path: file, content: "x" }, ctx, event).answer, /read: ext\/holdout\.jsonl/);
+			}
+			const grep = (input: Record<string, unknown>) => preToolUse(tool(workspace, "Grep", { pattern: "x", output_mode: "content", ...input }), ctx).answer;
+			denied(grep({ file_path: file }), /read: ext\/holdout\.jsonl/);
+			denied(grep({ file_path: join(root, "ext") }), /can reach ext\/holdout\.jsonl/);
+			assert.deepEqual(grep({ file_path: join(root, "ext"), glob: "*.md" }), { permission: "allow" });
+			assert.deepEqual(grep({ file_path: join(root, "shortcut") }), { permission: "allow" });
+		}
+		for (const path of ["ext/other.md", "linked/locked.md", "settings.txt", "shortcut/x.ts"]) assert.deepEqual(preToolUse(tool(root, "Read", { file_path: join(root, path) }), ctx).answer, { permission: "allow" }, path);
 	});
 
 	it("denies a content Grep that can reach a read-protected file and names it; a narrower search passes (C1, X3)", () => {
@@ -417,6 +514,7 @@ describe("cursor adapter: log rule names", () => {
 			[protectedPathReason(".pi/gate.json"), "pi-dir"],
 			[protectedPathReason(".ssh/config"), "secret-dir"],
 			[protectedPathReason("id_rsa"), "secret-file"],
+			[bashCommandReason("echo x > /.vol/1/2", { ...policy, names: () => { throw new Error("no name"); } }), "unclear-file"],
 		];
 		for (const [reason, rule] of cases) {
 			assert.ok(reason, `a reason for ${rule}`);

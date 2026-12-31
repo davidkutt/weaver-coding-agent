@@ -11,11 +11,11 @@
 
 import { harnessScriptReason } from "../../extensions/lib/harness.ts";
 import { PROTECT_CONFIG_PATH } from "../../extensions/lib/protect-config.ts";
-import { bashCommandReason, protectedPathReason, protectedReadReason, searchReadReason } from "../../extensions/lib/safety-rules.ts";
+import { bashCommandReason, protectedFileReason, searchReadReason } from "../../extensions/lib/safety-rules.ts";
 import type { AdapterContext } from "./context.ts";
 import { type LogEntry, ruleOf } from "./log.ts";
 import { absolute, inputPath, type Payload, text, toolInput, workspaceRoots, writePaths } from "./payload.ts";
-import { caseInsensitive, policyFor, repositoryFor } from "./policy.ts";
+import { caseInsensitive, policyFor, repositoriesFor, repositoryFor } from "./policy.ts";
 
 export interface HookResult {
 	answer: Record<string, unknown>;
@@ -68,13 +68,17 @@ export function shellVerdict(command: string, roots: readonly string[], context:
 	return allowed("allowed", roots[0]);
 }
 
-/** A write or delete of one path, against the rules of the repository it lies in. */
+/** A write or delete of one path, against the rules of every repository that speaks about it. */
 export function writeVerdict(path: string, roots: readonly string[], context: AdapterContext): Verdict {
 	const target = absolute(path, roots[0] ?? context.home, context.home);
-	const resolved = policyFor(repositoryFor(target, roots), context);
-	if ("error" in resolved) return { reason: `fix ${PROTECT_CONFIG_PATH} first (${resolved.error})`, rule: "protect-invalid", repo: resolved.repo, path: target };
-	const reason = protectedPathReason(target, resolved.policy);
-	return reason ? { reason, rule: ruleOf(reason), repo: resolved.repo, path: target } : allowed("allowed", resolved.repo, target);
+	const repos = repositoriesFor(target, roots);
+	for (const repo of repos) {
+		const resolved = policyFor(repo, context);
+		if ("error" in resolved) return { reason: `fix ${PROTECT_CONFIG_PATH} first (${resolved.error})`, rule: "protect-invalid", repo: resolved.repo, path: target };
+		const reason = protectedFileReason("write", target, resolved.policy);
+		if (reason) return { reason, rule: ruleOf(reason), repo: resolved.repo, path: target };
+	}
+	return allowed("allowed", repos[0], target);
 }
 
 /**
@@ -83,10 +87,18 @@ export function writeVerdict(path: string, roots: readonly string[], context: Ad
  */
 export function readVerdict(path: string, roots: readonly string[], context: AdapterContext): Verdict {
 	const target = absolute(path, roots[0] ?? context.home, context.home);
-	const resolved = policyFor(repositoryFor(target, roots), context);
-	if ("error" in resolved) return allowed("protect-invalid", resolved.repo, target);
-	const reason = protectedReadReason(target, resolved.policy);
-	return reason ? { reason, rule: ruleOf(reason), repo: resolved.repo, path: target } : allowed("allowed", resolved.repo, target);
+	const repos = repositoriesFor(target, roots);
+	let rule = "allowed";
+	for (const repo of repos) {
+		const resolved = policyFor(repo, context);
+		if ("error" in resolved) {
+			rule = "protect-invalid";
+			continue;
+		}
+		const reason = protectedFileReason("read", target, resolved.policy);
+		if (reason) return { reason, rule: ruleOf(reason), repo: resolved.repo, path: target };
+	}
+	return allowed(rule, repos[0], target);
 }
 
 /**
@@ -112,10 +124,9 @@ export function searchVerdict(root: string | undefined, glob: string | undefined
 		return allowed(roots.length ? "allowed" : "no-root", roots[0]);
 	}
 	const start = absolute(root, roots[0] ?? context.home, context.home);
-	const repos = new Set<string>(roots);
-	const own = repositoryFor(start, roots);
-	if (own) repos.add(own);
-	for (const repo of repos) {
+	const [own, ...others] = repositoriesFor(start, roots);
+	for (const repo of new Set([...roots, own, ...others])) {
+		if (!repo) continue;
 		const resolved = policyFor(repo, context);
 		if ("error" in resolved) continue;
 		const reason = searchReadReason(start, glob, resolved.policy);

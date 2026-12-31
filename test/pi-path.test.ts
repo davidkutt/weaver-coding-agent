@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
-import { linkNames, openedNames, piPath, piReadPath } from "../extensions/lib/pi-path.ts";
+import { fileNames, linkNames, openedNames, piPath, piReadPath } from "../extensions/lib/pi-path.ts";
 import { openedByPi, PI_FILE_TOOLS, temporaryTree } from "./pi-tools.ts";
 
 const tree = temporaryTree("weaver-pi-path-");
@@ -49,6 +49,21 @@ describe("piPath", () => {
 		});
 	}
 
+	// A new Pi may strip other characters or turn other spaces into plain ones; the list above would not show it.
+	const special = Array.from({ length: 0x10ffff }, (_, index) => index + 1)
+		.filter((code) => code < 0xd800 || code > 0xdfff)
+		.map((code) => String.fromCodePoint(code))
+		.filter((char) => (char < "\x80" ? /[^a-z0-9/]/i : /[\p{Z}\p{Cc}\p{Cf}\p{P}]/u).test(char));
+	for (const tool of PI_FILE_TOOLS) {
+		it(`keeps and changes the characters Pi's ${tool} does: every space, control and punctuation character, in front, inside and at the end`, async (t) => {
+			if ((await openedByPi(tool, "x", cwd)) === undefined) return t.skip(`Pi's ${tool} is not available here`);
+			assert.ok(special.length > 1000 && special.includes("@") && special.includes("\u3000"));
+			for (const char of special) {
+				for (const path of [`${char}x`, `a${char}x${char}`]) assert.equal(piPath(path, cwd), await openedByPi(tool, path, cwd), JSON.stringify(path));
+			}
+		});
+	}
+
 	it("throws where Pi opens nothing", async () => {
 		for (const path of ["file://host/x", "@file:///a%2Fb", "file://%"]) {
 			assert.throws(() => piPath(path, cwd), path);
@@ -71,7 +86,7 @@ describe("piReadPath", () => {
 	});
 });
 
-describe("linkNames and openedNames", () => {
+describe("linkNames, fileNames and openedNames", () => {
 	it("lists every name on the way through links, also to a file that does not exist", () => {
 		tree.file("links/real/a.md");
 		tree.link("links/dir", "real");
@@ -91,5 +106,13 @@ describe("linkNames and openedNames", () => {
 		tree.link("other", "known");
 		const names = openedNames("write", "@other/a.md", tree.root, [tree.dir("known")]);
 		assert.deepEqual(names, [join(tree.root, "other/a.md"), join(tree.root, "known/a.md")]);
+	});
+	it("takes the path literally in fileNames: Pi's spellings are Pi's", () => {
+		assert.deepEqual(fileNames(join(tree.root, "@other/a.md"), []), [join(tree.root, "@other/a.md")]);
+	});
+	it("refuses a path longer than any system opens", () => {
+		assert.throws(() => fileNames(`/${"a".repeat(4096)}`, []), /longer than 4096 bytes/);
+		assert.throws(() => fileNames(`/${"\u00E4".repeat(2048)}`, []), /longer than 4096 bytes/);
+		assert.deepEqual(fileNames(`/${"a".repeat(4095)}`, []), [`/${"a".repeat(4095)}`]);
 	});
 });

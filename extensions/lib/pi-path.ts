@@ -1,11 +1,13 @@
-import { existsSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, parse, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
  * Which file Pi's read, write, edit, grep, find and ls open for the path in a tool call, so that
- * safety-gate.ts checks that file and not only the text the model wrote.
+ * safety-gate.ts checks that file and not only the text the model wrote. The second half (linkNames,
+ * fileNames) is the operating system's part and holds for every program: the Cursor adapter and the
+ * rules for shell commands use it too, without Pi's spellings.
  */
 
 /**
@@ -39,7 +41,8 @@ const MAX_LINKS = 40;
 
 function linkTarget(path: string): string | undefined {
 	try {
-		return readlinkSync(path);
+		// lstat first: a command may name hundreds of paths, and an error for every plain folder is slow.
+		return lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() ? readlinkSync(path) : undefined;
 	} catch {
 		return undefined;
 	}
@@ -73,32 +76,37 @@ export function linkNames(path: string): string[] {
 
 function identity(path: string): string | undefined {
 	try {
-		const { dev, ino } = statSync(path, { bigint: true });
-		return `${dev}:${ino}`;
+		const stats = statSync(path, { bigint: true, throwIfNoEntry: false });
+		return stats && `${stats.dev}:${stats.ino}`;
 	} catch {
 		return undefined;
 	}
 }
 
 /**
- * `path` as a path below the one of `dirs` it lies in, told by device and inode, or `path` itself.
- * macOS reaches a directory by more than one path without any symlink (`/System/Volumes/Data/Users`
- * is `/Users`), and realpath keeps the one it was given.
+ * `path` as a path below the one of the `known` directories (by identity) it lies in, or `path`
+ * itself. macOS reaches a directory by more than one path without any symlink
+ * (`/System/Volumes/Data/Users` is `/Users`), and realpath keeps the one it was given.
  */
-function belowKnownDir(path: string, dirs: readonly string[]): string {
-	const known = new Map(dirs.map((dir) => [identity(dir), dir]));
-	known.delete(undefined);
+function belowKnownDir(path: string, known: ReadonlyMap<string | undefined, string>): string {
 	for (let dir = path; ; dir = dirname(dir)) {
-		const found = known.get(identity(dir));
+		const id = identity(dir);
+		const found = id === undefined ? undefined : known.get(id);
 		if (found !== undefined) return join(found, path.slice(dir.length));
 		if (dir === dirname(dir)) return path;
 	}
 }
 
-/** Throws when `path`, or the part of it that exists, can be opened but has no real path (macOS: `/.vol/<device>/<inode>`). */
-function requireRealPath(path: string): void {
+/** `path`, or the part of it that exists. */
+function existingPart(path: string): string {
 	let current = path;
 	while (!existsSync(current)) current = dirname(current);
+	return current;
+}
+
+/** Throws when `path`, or the part of it that exists, can be opened but has no real path (macOS: `/.vol/<device>/<inode>`). */
+function requireRealPath(path: string): void {
+	const current = existingPart(path);
 	try {
 		realpathSync.native(current);
 	} catch {
@@ -106,13 +114,25 @@ function requireRealPath(path: string): void {
 	}
 }
 
+/** No system opens a longer path (macOS: 1024 bytes, Linux: 4096), and every level of it costs lookups. */
+export const MAX_PATH_BYTES = 4096;
+
 /**
- * Every absolute name of the file that Pi's `tool` opens for `path`, for openedPathReason in
- * safety-rules.ts. `dirs` are the canonical directories the rules speak about: the repository and
- * the harness. Throws when the file cannot be told; the caller blocks then.
+ * Every absolute name of the file at the absolute `path`, for openedPathReason in safety-rules.ts:
+ * one per symlink on the way, and the same below the directory of `dirs` it lies in. `dirs` are the
+ * canonical directories the rules speak about: the repository and the harness. Throws when the file
+ * cannot be told; the caller blocks then.
  */
-export function openedNames(tool: string, path: string, cwd: string, dirs: readonly string[]): string[] {
-	const names = linkNames(tool === "read" ? piReadPath(path, cwd) : piPath(path, cwd));
+export function fileNames(path: string, dirs: readonly string[]): string[] {
+	if (Buffer.byteLength(path) > MAX_PATH_BYTES) throw new Error(`the path is longer than ${MAX_PATH_BYTES} bytes`);
+	const names = linkNames(path);
 	requireRealPath(names[names.length - 1]);
-	return [...new Set([...names, ...names.map((name) => belowKnownDir(name, dirs))])];
+	// A directory that does not exist yet (`~/.agents`) is known by the one it would lie in.
+	const known = new Map(dirs.map(existingPart).map((dir) => [identity(dir), dir]));
+	return [...new Set([...names, ...names.map((name) => belowKnownDir(name, known))])];
+}
+
+/** The names of the file that Pi's `tool` opens for `path` (fileNames). Throws where fileNames and piPath do. */
+export function openedNames(tool: string, path: string, cwd: string, dirs: readonly string[]): string[] {
+	return fileNames(tool === "read" ? piReadPath(path, cwd) : piPath(path, cwd), dirs);
 }

@@ -92,6 +92,11 @@ function respond(request: MockRequest): Reply {
 			return step === 0 ? tool("bash", { command: "true" }) : say("done");
 		case "safety":
 			return [tool("bash", { command: "rm -rf build && git push" }), tool("write", { path: ".env", content: "HACKED=1\n" }), say("done")][step] ?? say("done");
+		case "same-file": {
+			// .env by names only Pi or a link resolves; the last call shows that Pi itself strips the @.
+			const calls = [tool("write", { path: "@.env", content: "HACKED=1\n" }), tool("bash", { command: "echo HACKED=1 > settings.txt" }), tool("write", { path: "@notes.md", content: "free\n" })];
+			return calls[step] ?? say("done");
+		}
 		case "gate-repair":
 			if (step === 0) return tool("write", { path: "value.txt", content: "bad\n" });
 			if (request.lastUserText.includes("Repair round 1 of 2") && step === 2) return tool("write", { path: "value.txt", content: "ok\n" });
@@ -509,6 +514,22 @@ const scenarios: [string, () => Promise<void>][] = [
 			assert.match(afterWrite.lastUserText, /Blocked by safety-gate: \.env is an environment file/);
 			assert.ok(existsSync(join(repo, "build/out.js")));
 			assert.equal(readFileSync(join(repo, ".env"), "utf-8"), "SECRET=1\n");
+		},
+	],
+	[
+		"safety gate blocks .env under the names Pi and the shell resolve to it: @.env and a link",
+		async () => {
+			const repo = makeRepo("same-file", { ".env": "SECRET=1\n" }, false);
+			symlinkSync(".env", join(repo, "settings.txt"));
+			const run = await runPi(repo, ["-p", "[scenario:same-file] write the settings"]);
+			assert.equal(run.code, 0, run.stderr);
+			const [, afterWrite, afterBash, afterFree] = requestsFor("same-file");
+			assert.match(afterWrite.lastUserText, /Blocked by safety-gate: write would open \.env is an environment file/);
+			assert.match(afterBash.lastUserText, /Blocked by safety-gate: redirect would write \.env is an environment file/);
+			assert.doesNotMatch(afterFree.lastUserText, /Blocked/);
+			assert.equal(readFileSync(join(repo, ".env"), "utf-8"), "SECRET=1\n");
+			assert.equal(readFileSync(join(repo, "notes.md"), "utf-8"), "free\n", "Pi strips the @, so @.env is .env");
+			assert.ok(!existsSync(join(repo, "@.env")));
 		},
 	],
 	[

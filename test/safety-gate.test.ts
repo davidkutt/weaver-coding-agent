@@ -1,4 +1,4 @@
-/** safety-gate.ts as Pi calls it, on real files: what it says about a path, and which file Pi's own tool opens for it. */
+/** safety-gate.ts as Pi calls it, on real files: what it says about a path or a command, and which file Pi's own tool opens for the path. */
 import assert from "node:assert/strict";
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -9,13 +9,13 @@ const tree = temporaryTree("weaver-gate-");
 after(() => tree.remove());
 
 const PROTECT = {
-	write: ["docs/locked.md", "docs/two words.md", "docs/zerlegt-\u00FC.md", "docs/stra\u00DFe.md", "docs/new/**", "linked/locked.md"],
+	write: ["docs/locked.md", "docs/two words.md", "docs/zerlegt-\u00FC.md", "docs/stra\u00DFe.md", "docs/GRO\u1E9E.md", "docs/new/**", "linked/locked.md"],
 	read: ["evals/holdout*.jsonl", "evals/it\u2019s.md", "ext/holdout.jsonl"],
 };
 tree.file("home/.claude/settings.json");
 tree.file("repo/.pi/protect.json", JSON.stringify(PROTECT));
 for (const file of [".env", ".env.example", "PLAN.md", "src/app.ts", "@scope/x.ts", "docs/open.md", "docs/locked.md", "docs/two words.md"]) tree.file(`repo/${file}`);
-for (const file of ["docs/zerlegt-u\u0308.md", "docs/stra\u00DFe.md", "evals/holdout.jsonl", "evals/it\u2019s.md", "evals/dev.jsonl"]) tree.file(`repo/${file}`);
+for (const file of ["docs/zerlegt-u\u0308.md", "docs/stra\u00DFe.md", "docs/gro\u00DF.md", "evals/holdout.jsonl", "evals/it\u2019s.md", "evals/dev.jsonl"]) tree.file(`repo/${file}`);
 tree.dir("repo/docs/new");
 tree.file("outside/locked.md");
 tree.file("outside/holdout.jsonl");
@@ -43,6 +43,8 @@ function loadGate(cwd = repo) {
 		prompt: (text: string) => call("input", { text }),
 		/** The reason of the block, or undefined when the call may run. */
 		reason: (toolName: string, path: string) => call("tool_call", { toolName, input: { path } })?.reason,
+		/** The same for a bash command. */
+		command: (command: string) => call("tool_call", { toolName: "bash", input: { command } })?.reason,
 	};
 }
 const gate = loadGate();
@@ -100,7 +102,11 @@ describe("safety gate: the file Pi opens", () => {
 		await blocks("write", "@.Env", "repo/.env", /environment file/);
 		await blocks("write", "@DOCS/Locked.md", "repo/docs/locked.md", /write: docs\/locked\.md/);
 		await blocks("write", "docs/zerlegt-\u00FC.md", "repo/docs/zerlegt-u\u0308.md", /write: docs\/zerlegt-\u00FC\.md/);
-		await blocks("write", "@docs/STRASSE.md", "repo/docs/stra\u00DFe.md", /protected by \.pi\/protect\.json/);
+		for (const name of ["STRASSE", "stra\u1E9Ee", "STRA\u1E9EE", "Stra\u00DFe"]) {
+			await blocks("write", `@docs/${name}.md`, "repo/docs/stra\u00DFe.md", /protected by \.pi\/protect\.json/);
+		}
+		await blocks("write", "@docs/gross.md", "repo/docs/gro\u00DF.md", /protected by \.pi\/protect\.json/);
+		assert.equal(gate.reason("write", "@docs/strase.md"), undefined);
 	});
 
 	it("recognizes the repository and the harness under macOS's other paths to them", macOS, async () => {
@@ -112,6 +118,14 @@ describe("safety gate: the file Pi opens", () => {
 
 	it("blocks a path that does not tell which file it is", () => {
 		assert.match(gate.reason("write", "file://host/x") ?? "", /cannot tell which file file:\/\/host\/x is/);
+	});
+
+	it("blocks a path longer than any system opens, without looking at each of its levels", () => {
+		const long = `${"a/".repeat(10_000)}x.txt`;
+		for (const path of [long, `@${long}`]) {
+			for (const tool of ["write", "read"]) assert.match(gate.reason(tool, path) ?? "", /cannot tell which file .*\(the path is longer than 4096 bytes\)/, tool);
+		}
+		assert.equal(gate.reason("write", `${"a/".repeat(100)}x.txt`), undefined);
 	});
 
 	it("leaves everything else alone", () => {
@@ -138,5 +152,45 @@ describe("safety gate: the file Pi opens", () => {
 		plan.prompt("/plan something");
 		for (const path of ["PLAN.md", "@PLAN.md", `${repo}/PLAN.md`]) assert.equal(plan.reason("write", path), undefined, path);
 		for (const path of ["src/app.ts", "@src/app.ts", "docs/PLAN.md", "~/../PLAN.md"]) assert.match(plan.reason("write", path) ?? "", /\/plan only writes PLAN\.md/, path);
+	});
+});
+
+describe("safety gate: the file a shell command writes or reads", () => {
+	const env = /environment file/;
+	const writes = (path: string) => [`echo x > ${path}`, `echo x >> ${path}`, `echo x >| "${path}"`, `make &> ${path}`, `ls | tee ${path}`, `ls | tee -a ${path}`, `cp src/app.ts ${path}`, `dd if=src/app.ts of=${path}`, `truncate -s 0 ${path}`, `sed -i s/a/b/ ${path}`];
+
+	it("follows links, as for the file tools", () => {
+		for (const command of writes("settings.txt")) assert.match(gate.command(command) ?? "passed", env, command);
+		for (const command of writes("later.txt")) assert.match(gate.command(command) ?? "passed", /\.env\.local is an environment file/, command);
+		for (const command of writes("linked/locked.md")) assert.match(gate.command(command) ?? "passed", /write: linked\/locked\.md/, command);
+		assert.match(gate.command("echo x > shortcut/new/a.md") ?? "passed", /write: docs\/new\/\*\*/);
+		assert.match(gate.command(`cd src && echo x > ${repo}/settings.txt`) ?? "passed", env);
+	});
+
+	it("reads through links are held to the read rules", () => {
+		for (const command of ["cat ext/holdout.jsonl", "wc -l < ext/holdout.jsonl", `head ${repo}/ext/holdout.jsonl`]) {
+			assert.match(gate.command(command) ?? "passed", /the command would read ext\/holdout\.jsonl is protected by \.pi\/protect\.json \(read: /, command);
+		}
+	});
+
+	it("recognizes the repository, the harness and names as macOS does", macOS, () => {
+		const other = `/System/Volumes/Data${repo}`;
+		for (const command of writes(`${other}/docs/locked.md`)) assert.match(gate.command(command) ?? "passed", /write: docs\/locked\.md/, command);
+		assert.match(gate.command(`cat ${other}/evals/holdout.jsonl`) ?? "passed", /read: evals\/holdout/);
+		assert.match(gate.command(`echo x > /System/Volumes/Data${tree.root}/home/.claude/settings.json`) ?? "passed", /part of the agent harness/);
+		assert.match(gate.command("echo x > docs/STRA\u1E9EE.md") ?? "passed", /protected by \.pi\/protect\.json/);
+		const { dev, ino } = statSync(join(repo, "docs/locked.md"), { bigint: true });
+		assert.match(gate.command(`echo x > /.vol/${dev}/${ino}`) ?? "passed", /redirect would write \/\.vol\/\d+\/\d+ does not tell which file it is/);
+	});
+
+	it("leaves everything else alone", () => {
+		const elsewhere = ["shortcut/open.md", "linked/other.md", "new.txt", "new dir/a.txt", "a/new/dir/b.txt", "../sibling/a.txt", "/tmp/scratch.txt", "/private/tmp/scratch.txt", "@scope/x.ts", "loop", ".env.example"];
+		for (const path of [...elsewhere, "/dev/null", "/dev/stderr", "/dev/stdout", "/dev/fd/2", "/dev/tty", "$OUT/log.txt"]) {
+			for (const command of [`echo x > ${path}`, `ls | tee ${path}`]) assert.equal(gate.command(command), undefined, command);
+		}
+		const commands = ["npm test 2>&1 | tail -5", "cat .env", "cat evals/dev.jsonl", "cat shortcut/open.md", "ls linked", "ls packages/@scope/x node_modules/@types/node", "cp docs/locked.md /tmp/copy.md", "curl -s https://example.com/a.json"];
+		for (const command of commands) assert.equal(gate.command(command), undefined, command);
+		// A word too long for a path is data.
+		assert.equal(gate.command(`echo ${"QUJD/".repeat(2000)} | base64 -d`), undefined);
 	});
 });
