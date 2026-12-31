@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -289,7 +289,7 @@ describe("capture as a process", () => {
 		const [line] = logLines(home);
 		assert.equal(line.probe, "absolute");
 		assert.equal(line.hook, "sessionStart");
-		assert.equal(line.cwd, home);
+		assert.equal(line.cwd, realpathSync(home), "the shell names its directory without links; macOS's temporary directory lies behind one");
 		assert.equal(line.SHELL, "/bin/zsh");
 		assert.equal(line.PATH, "/usr/bin:/bin");
 		assert.equal(line.bytes, Buffer.byteLength(JSON.stringify(PAYLOADS.beforeSubmitPrompt)));

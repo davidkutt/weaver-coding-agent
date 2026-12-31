@@ -629,7 +629,14 @@ describe("cursor adapter: quality gate", () => {
 
 	it("runs the check in an environment where pushes and GitHub writes fail, and keeps the user's own git config entries", () => {
 		const root = scratch();
-		write(root, { "env.sh": "#!/bin/sh\nenv\nprintf 'helper=[%s]\\n' \"$(git config --get-all credential.helper)\"\nprintf 'name=%s\\n' \"$(git config user.name)\"\n" });
+		// git reads every credential.helper in order, and an empty one clears the list: the last one must be
+		// empty, whatever the machine's own configuration names before it (osxkeychain on macOS). That git
+		// then asks no helper is checked with one in the user's configuration that would answer.
+		write(root, {
+			".gitconfig": '[credential]\n\thelper = "!f() { echo username=someone; echo password=from-the-helper; }; f"\n',
+			"ask.sh": "printf 'protocol=https\\nhost=example.invalid\\n\\n' | git credential fill 2>&1\n",
+			"env.sh": "#!/bin/sh\nenv\nprintf 'helper=[%s]\\n' \"$(git config --get credential.helper)\"\nprintf 'name=%s\\n' \"$(git config user.name)\"\nprintf 'credential=%s\\n' \"$(sh ask.sh | grep -c from-the-helper)\"\n",
+		});
 		const env = { PATH: "/usr/bin:/bin", HOME: root, SSH_AUTH_SOCK: "/tmp/agent.sock", GITHUB_TOKEN: "not-a-real-token", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "user.name", GIT_CONFIG_VALUE_0: "tester" };
 		const run = runCheckCommand("sh env.sh", root, 10, env, NODE_DIR);
 		assert.equal(run.ok, true, run.output);
@@ -646,9 +653,12 @@ describe("cursor adapter: quality gate", () => {
 			GIT_CONFIG_VALUE_1: "",
 			GH_TOKEN: GATE_GH_TOKEN,
 			helper: "[]",
+			credential: "0",
 			name: "tester",
 		};
 		for (const [name, value] of Object.entries(expected)) assert.equal(seen.get(name), value, name);
+		const helped = spawnSync("sh", ["ask.sh"], { cwd: root, encoding: "utf-8", env: { PATH: env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0" } });
+		assert.match(helped.stdout, /password=from-the-helper/, "without the gate's environment the helper answers");
 		assert.ok(!seen.has("SSH_AUTH_SOCK"), "no SSH agent");
 		assert.ok(!seen.has("GITHUB_TOKEN"), "no GitHub token");
 		assert.equal(seen.get("PATH"), `${NODE_DIR}:/usr/bin:/bin`);
