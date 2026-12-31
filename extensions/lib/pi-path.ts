@@ -1,0 +1,118 @@
+import { existsSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, isAbsolute, join, parse, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+/**
+ * Which file Pi's read, write, edit, grep, find and ls open for the path in a tool call, so that
+ * safety-gate.ts checks that file and not only the text the model wrote.
+ */
+
+/**
+ * The absolute path Pi makes of `path`: Unicode spaces become plain ones, one leading `@` goes, `~`
+ * and `file://` are resolved. The same steps in the same order as `resolveToCwd` in Pi 1.5.0
+ * (dist/core/tools/path-utils.js, dist/utils/paths.js), which Pi does not export;
+ * test/pi-path.test.ts compares the result with Pi's own tools. Throws where Pi throws: on a
+ * `file://` URL that names no local file.
+ */
+export function piPath(path: string, cwd: string): string {
+	const spaced = path.replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, " ");
+	const plain = spaced.startsWith("@") ? spaced.slice(1) : spaced;
+	if (plain === "~" || plain.startsWith("~/")) return resolve(cwd, join(homedir(), plain.slice(2)));
+	return resolve(cwd, plain.startsWith("file://") ? fileURLToPath(plain) : plain);
+}
+
+/**
+ * The path Pi's read opens (`resolveReadPathAsync`): when `path` does not exist, the first of the
+ * spellings macOS uses in file names that does.
+ */
+export function piReadPath(path: string, cwd: string): string {
+	const plain = piPath(path, cwd);
+	const decomposed = plain.normalize("NFD");
+	const curly = (value: string) => value.replace(/'/g, "\u2019");
+	const spellings = [plain, plain.replace(/ (AM|PM)\./gi, "\u202F$1."), decomposed, curly(plain), curly(decomposed)];
+	return spellings.find((spelling) => existsSync(spelling)) ?? plain;
+}
+
+/** More links than macOS (32) and Linux (40) follow; opening such a path fails. */
+const MAX_LINKS = 40;
+
+function linkTarget(path: string): string | undefined {
+	try {
+		return readlinkSync(path);
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * Every name `path` has on the way to its file: the path itself, then one name per symlink that is
+ * followed; the last one is free of symlinks. A rule may name any of them. A link whose target does
+ * not exist yet is followed too, because writing to the link creates the target.
+ */
+export function linkNames(path: string): string[] {
+	const root = parse(resolve(path)).root;
+	const names = [resolve(path)];
+	let current = root;
+	let pending = names[0].slice(root.length).split(sep);
+	while (pending.length && names.length <= MAX_LINKS) {
+		const [part, ...rest] = pending;
+		const next = join(current, part);
+		const target = linkTarget(next);
+		if (target === undefined) {
+			current = next;
+			pending = rest;
+			continue;
+		}
+		if (isAbsolute(target)) current = root;
+		pending = [...target.split(sep), ...rest];
+		names.push(join(current, ...pending));
+	}
+	return names;
+}
+
+function identity(path: string): string | undefined {
+	try {
+		const { dev, ino } = statSync(path, { bigint: true });
+		return `${dev}:${ino}`;
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * `path` as a path below the one of `dirs` it lies in, told by device and inode, or `path` itself.
+ * macOS reaches a directory by more than one path without any symlink (`/System/Volumes/Data/Users`
+ * is `/Users`), and realpath keeps the one it was given.
+ */
+function belowKnownDir(path: string, dirs: readonly string[]): string {
+	const known = new Map(dirs.map((dir) => [identity(dir), dir]));
+	known.delete(undefined);
+	for (let dir = path; ; dir = dirname(dir)) {
+		const found = known.get(identity(dir));
+		if (found !== undefined) return join(found, path.slice(dir.length));
+		if (dir === dirname(dir)) return path;
+	}
+}
+
+/** Throws when `path`, or the part of it that exists, can be opened but has no real path (macOS: `/.vol/<device>/<inode>`). */
+function requireRealPath(path: string): void {
+	let current = path;
+	while (!existsSync(current)) current = dirname(current);
+	try {
+		realpathSync.native(current);
+	} catch {
+		realpathSync(current);
+	}
+}
+
+/**
+ * Every absolute name of the file that Pi's `tool` opens for `path`, for openedPathReason in
+ * safety-rules.ts. `dirs` are the canonical directories the rules speak about: the repository and
+ * the harness. Throws when the file cannot be told; the caller blocks then.
+ */
+export function openedNames(tool: string, path: string, cwd: string, dirs: readonly string[]): string[] {
+	const names = linkNames(tool === "read" ? piReadPath(path, cwd) : piPath(path, cwd));
+	requireRealPath(names[names.length - 1]);
+	return [...new Set([...names, ...names.map((name) => belowKnownDir(name, dirs))])];
+}
