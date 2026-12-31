@@ -50,6 +50,7 @@ export function ruleOf(reason: string): string {
 		[/is inside \.pi\//, "pi-dir"],
 		[/is inside .*\/, which is protected/, "secret-dir"],
 		[/looks like a credential or secret file/, "secret-file"],
+		[/does not tell which file it is/, "unclear-file"],
 	];
 	return rules.find(([pattern]) => pattern.test(reason))?.[1] ?? "other";
 }

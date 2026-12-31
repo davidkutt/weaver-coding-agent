@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
+import { MAX_PATH_BYTES } from "./pi-path.ts";
 import { type CommandRule, globToRegExp, hasGlob, matchingGlob, PROTECT_CONFIG_PATH } from "./protect-config.ts";
 
 /**
@@ -62,6 +63,11 @@ export interface PathPolicy {
 	caseInsensitive?: boolean;
 	/** Resolves symlinks; defaults to the path itself. */
 	canonical?: (absolute: string) => string;
+	/**
+	 * Every name the file at an absolute path has through symlinks (lib/pi-path.ts: fileNames); throws
+	 * when the file cannot be told. Without it a path is checked only as written.
+	 */
+	names?: (absolute: string) => readonly string[];
 }
 
 function unquote(path: string): string {
@@ -140,13 +146,26 @@ export function searchReadReason(root: string | undefined, glob: string | undefi
 		return `the glob ${pattern} reaches outside the search root; search that folder by its path instead`;
 	}
 	const start = root === undefined || !unquote(root) ? policy.cwd : unquote(root);
-	const direct = protectedReadReason(start, policy);
+	const direct = protectedFileReason("read", start, policy);
 	if (direct) return direct;
 	const files = policy.readFiles ?? [];
 	if (!policy.read.length || !files.length) return undefined;
 	const canonical = policy.canonical ?? ((value: string) => value);
 	const base = canonical(policy.cwd);
-	const target = canonical(absolutePath(start, policy.cwd));
+	const target = absolutePath(start, policy.cwd);
+	// A folder that is a link out of the repository is searched too, and its files are named below it.
+	const targets = new Set([canonical(target), ...(policy.names?.(target) ?? [])]);
+	for (const folder of targets) {
+		const hit = reachedFile(base, folder, glob, files, policy);
+		if (!hit) continue;
+		const shown = root === undefined || !unquote(root) ? "the repository root" : unquote(root);
+		return `a search under ${shown}${glob?.trim() ? ` for ${glob.trim()}` : ""} can reach ${hit}, which is protected by ${PROTECT_CONFIG_PATH} (read); search a narrower path or use a glob that leaves it out`;
+	}
+	return undefined;
+}
+
+/** The first of the repository's `files` that a search under `target` with the include glob `glob` covers, or undefined. */
+function reachedFile(base: string, target: string, glob: string | undefined, files: readonly string[], policy: PathPolicy): string | undefined {
 	const rel = relativeTo(base, target, policy.caseInsensitive);
 	let prefix = "";
 	if (outside(rel)) {
@@ -154,13 +173,10 @@ export function searchReadReason(root: string | undefined, glob: string | undefi
 	} else prefix = rel.split(sep).join("/");
 	const included = includeMatcher(glob, policy.caseInsensitive);
 	const fold = (value: string) => folded(value, policy.caseInsensitive);
-	const hit = files.find((file) => {
+	return files.find((file) => {
 		if (prefix && fold(file) !== fold(prefix) && !fold(file).startsWith(`${fold(prefix)}/`)) return false;
 		return included(prefix ? file.slice(prefix.length + 1) : file, file);
 	});
-	if (!hit) return undefined;
-	const shown = root === undefined || !unquote(root) ? "the repository root" : unquote(root);
-	return `a search under ${shown}${glob?.trim() ? ` for ${glob.trim()}` : ""} can reach ${hit}, which is protected by ${PROTECT_CONFIG_PATH} (read); search a narrower path or use a glob that leaves it out`;
 }
 
 /** ripgrep's include glob as a test on a file's path below the search root and in the repository. */
@@ -210,13 +226,38 @@ function builtInPathReason(cleaned: string, caseInsensitive?: boolean): string |
 	return undefined;
 }
 
+/** What the process has open already (`echo x >/dev/stderr`): no file to name, and the redirect that opened it was checked. */
+const OPEN_DESCRIPTOR = /^\/dev\/(?:fd\/\d+|stdin|stdout|stderr)$/;
+
+/**
+ * Reason why the file at `path` must not be opened, or undefined: `path` as written
+ * (protectedPathReason, protectedReadReason), then every name its file has (policy.names). For paths
+ * the shell or Cursor opens; what Pi's file tools make of a path is lib/pi-path.ts.
+ */
+export function protectedFileReason(access: "read" | "write", path: string, policy?: PathPolicy): string | undefined {
+	const written = access === "write" ? protectedPathReason(path, policy) : policy && protectedReadReason(path, policy);
+	const cleaned = unquote(path);
+	if (written || !cleaned || !policy?.names || (access === "read" && !policy.read.length)) return written;
+	const absolute = absolutePath(cleaned, policy.cwd);
+	if (OPEN_DESCRIPTOR.test(absolute)) return undefined;
+	// Nothing opens a path this long, and in a command such a word is data, for example base64.
+	if (access === "read" && Buffer.byteLength(absolute) > MAX_PATH_BYTES) return undefined;
+	let names: readonly string[];
+	try {
+		names = policy.names(absolute);
+	} catch (error) {
+		return `${cleaned} does not tell which file it is (${error instanceof Error ? error.message : String(error)})`;
+	}
+	return openedPathReason(access, names, policy);
+}
+
 /**
  * `value` as APFS compares file names: composed and decomposed characters are the same, and so are
- * all cases of a letter, also where one letter becomes two (`ß` and `SS`). Dotless `ı` stays apart.
+ * all cases of a letter, also where one letter becomes two (`ß`, `ẞ` and `SS`). Dotless `ı` stays apart.
  */
 function foldedName(value: string): string {
 	const parts = value.normalize("NFD").split("\u0131");
-	return parts.map((part) => part.toUpperCase().toLowerCase()).join("\u0131").normalize("NFC");
+	return parts.map((part) => part.toLowerCase().toUpperCase().toLowerCase()).join("\u0131").normalize("NFC");
 }
 
 /**
@@ -228,7 +269,13 @@ function foldedName(value: string): string {
 export function openedPathReason(access: "read" | "write", names: readonly string[], policy: PathPolicy): string | undefined {
 	const literal: PathPolicy = { ...policy, canonical: undefined };
 	const cwd = policy.canonical?.(policy.cwd) ?? policy.cwd;
-	const folded: PathPolicy = { ...literal, write: policy.write.map(foldedName), read: policy.read.map(foldedName), harnessDirs: policy.harnessDirs.map(foldedName) };
+	const folded: PathPolicy = {
+		...literal,
+		write: policy.write.map(foldedName),
+		read: policy.read.map(foldedName),
+		harnessDirs: policy.harnessDirs.map(foldedName),
+		harnessExceptions: policy.harnessExceptions?.map(foldedName),
+	};
 	for (const name of names) {
 		const rel = repoPath(name, { ...literal, cwd }) ?? repoPath(name, literal);
 		const reason =
@@ -465,7 +512,7 @@ function writeTargetReason(program: string, args: string[], policy?: PathPolicy)
 		targets = args.filter((arg) => arg.startsWith("of=")).map((arg) => arg.slice(3));
 	}
 	for (const target of targets) {
-		const reason = protectedPathReason(target, policy);
+		const reason = protectedFileReason("write", target, policy);
 		if (reason) return `${program} would modify ${reason}`;
 	}
 	return undefined;
@@ -476,7 +523,7 @@ function redirectReason(command: string, policy?: PathPolicy): string | undefine
 	for (const match of unquoted.matchAll(/(?:&>>?|\d?>>?\|?)\s*([^\s;&|<>()]+)/g)) {
 		const target = match[1];
 		if (target.startsWith("&") || target === "/dev/null") continue;
-		const reason = protectedPathReason(target, policy);
+		const reason = protectedFileReason("write", target, policy);
 		if (reason) return `redirect would write ${reason}`;
 	}
 	return undefined;
@@ -494,7 +541,7 @@ function readReason(command: string, policy: PathPolicy): string | undefined {
 	const fold = (value: string) => folded(value, policy.caseInsensitive);
 	const names = new Set(files.map((file) => fold(basename(file))));
 	for (const word of splitCommands(command).flat()) {
-		for (const candidate of [word, word.slice(word.indexOf("=") + 1), word.replace(/^[@<]+/, "")]) {
+		for (const candidate of new Set([word, word.slice(word.indexOf("=") + 1), word.replace(/^[@<]+/, "")])) {
 			if (!candidate || !/[./*?]/.test(candidate)) continue;
 			if (hasGlob(candidate)) {
 				const rel = repoPath(candidate, policy);
@@ -503,7 +550,7 @@ function readReason(command: string, policy: PathPolicy): string | undefined {
 				if (hit) return `the command would read ${hit}, which is protected by ${PROTECT_CONFIG_PATH}`;
 				continue;
 			}
-			const reason = protectedReadReason(candidate, policy);
+			const reason = protectedFileReason("read", candidate, policy);
 			if (reason) return `the command would read ${reason}`;
 			if (!candidate.includes("/") && names.has(fold(candidate))) {
 				return `the command names ${candidate}, a file protected by ${PROTECT_CONFIG_PATH}`;

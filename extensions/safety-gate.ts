@@ -10,7 +10,8 @@
  *   whose skills Pi loads. The agent never edits its own gates, settings, skills or protection
  *   rules, nor the supervisor's.
  * - Every file tool is checked twice: on the path as the model wrote it, and on the file Pi opens
- *   for it (lib/pi-path.ts), under each name that file has through symlinks.
+ *   for it (lib/pi-path.ts), under each name that file has through symlinks. The paths a command
+ *   names are checked the same way, without Pi's spellings.
  * - /plan runs: edit/write may only touch PLAN.md.
  * - `.pi/protect.json` adds repository rules (lib/protect-config.ts): paths the agent must not
  *   write, paths it must not read either, and commands it must not run. Lines that mention a
@@ -27,7 +28,7 @@ import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { canonicalPath as canonical } from "./lib/canonical-path.ts";
 import { harnessDirs } from "./lib/harness.ts";
-import { openedNames, piPath } from "./lib/pi-path.ts";
+import { fileNames, openedNames, piPath } from "./lib/pi-path.ts";
 import { existingMatches, loadProtectConfig, PROTECT_CONFIG_PATH } from "./lib/protect-config.ts";
 import {
 	bashCommandReason,
@@ -48,6 +49,8 @@ const HARNESS_DIRS = harnessDirs({ weaverDir: resolve(dirname(fileURLToPath(impo
 
 /** APFS on macOS ignores case: `.PI/gate.json` is `.pi/gate.json` there (PathPolicy.caseInsensitive). */
 const CASE_INSENSITIVE = process.platform === "darwin";
+/** The directories the rules speak about, for the names of a file (lib/pi-path.ts: fileNames). */
+const knownDirs = (cwd: string) => [canonical(cwd), ...HARNESS_DIRS];
 const READ_TOOLS = new Set(["read", "grep", "find", "ls"]);
 const FILTERED_TOOLS = new Set(["grep", "find", "ls", "bash"]);
 const READ_FILES_TTL_MS = 5_000;
@@ -88,6 +91,7 @@ export default function (pi: ExtensionAPI) {
 			}
 			readFiles = readFilesCache.files;
 		}
+		const dirs = knownDirs(ctx.cwd);
 		return {
 			policy: {
 				cwd: ctx.cwd,
@@ -97,6 +101,7 @@ export default function (pi: ExtensionAPI) {
 				commands: config?.commands ?? [],
 				harnessDirs: HARNESS_DIRS,
 				canonical,
+				names: (path) => fileNames(path, dirs),
 				caseInsensitive: CASE_INSENSITIVE,
 			},
 		};
@@ -106,7 +111,7 @@ export default function (pi: ExtensionAPI) {
 	function openedReason(tool: string, path: string, access: "read" | "write", policy: PathPolicy): string | undefined {
 		let names: string[];
 		try {
-			names = openedNames(tool, path, policy.cwd, [canonical(policy.cwd), ...policy.harnessDirs]);
+			names = openedNames(tool, path, policy.cwd, knownDirs(policy.cwd));
 		} catch (error) {
 			return `cannot tell which file ${path} is (${error instanceof Error ? error.message : String(error)})`;
 		}

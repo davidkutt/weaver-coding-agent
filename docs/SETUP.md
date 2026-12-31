@@ -274,7 +274,7 @@ Jede Entscheidung steht als eine Zeile in `~/.local/state/weaver/cursor/log.json
 
 - **`.cursorignore` schützt nichts.** Im Capture las der Agent eine ignorierte Datei trotzdem: Read über einen Umweg, Grep „by reading it directly“, `cat` in der Sandbox. Der Leseschutz hängt allein an den Hooks; `.cursorignore` ist keine zweite Schicht.
 - **Keine Bereinigung der Ausgabe.** weaver entfernt aus der Ausgabe von grep, find, ls und bash die Zeilen, die eine geschützte Datei nennen. Cursor erlaubt das nur für MCP-Tools. Deshalb lehnt der Adapter eine Grep-Suche ganz ab, statt sie zu filtern, und Befehle wie `ls` oder `find`, die nur Dateinamen zeigen, laufen durch.
-- **Befehle sind ein Stolperdraht, keine Sandbox**, wie in weaver: `cd evals && cat "$(ls)"` kommt durch.
+- **Befehle sind ein Stolperdraht, keine Sandbox**, wie in weaver: `cd evals && cat "$(ls)"` kommt durch. Symlinks folgen die Regeln, soweit der Befehl den Link beim Namen nennt.
 - **Cloud Agents** führen Hooks auf Benutzerebene nicht aus.
 - **Die CLI im Headless-Modus** (`agent -p`) kennt kein `stop` und kein `beforeSubmitPrompt`, also kein Gate. Die interaktive CLI ist nicht getestet.
 - **Multi-root:** Im Capture meldete Cursor den Hooks nur einen Ordner. Lesen und Schreiben mit Pfad prüft der Adapter trotzdem nach den Regeln des richtigen Repos, eine Dateisuche ohne Pfad aber nur gegen den gemeldeten Ordner: Sie kann Dateinamen aus dem anderen Ordner zeigen.
