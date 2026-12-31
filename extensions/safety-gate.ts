@@ -9,6 +9,8 @@
  *   directory, Claude Code's config directory (${CLAUDE_CONFIG_DIR:-~/.claude}) and ~/.agents,
  *   whose skills Pi loads. The agent never edits its own gates, settings, skills or protection
  *   rules, nor the supervisor's.
+ * - Every file tool is checked twice: on the path as the model wrote it, and on the file Pi opens
+ *   for it (lib/pi-path.ts), under each name that file has through symlinks.
  * - /plan runs: edit/write may only touch PLAN.md.
  * - `.pi/protect.json` adds repository rules (lib/protect-config.ts): paths the agent must not
  *   write, paths it must not read either, and commands it must not run. Lines that mention a
@@ -25,10 +27,12 @@ import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { canonicalPath as canonical } from "./lib/canonical-path.ts";
 import { harnessDirs } from "./lib/harness.ts";
+import { openedNames, piPath } from "./lib/pi-path.ts";
 import { existingMatches, loadProtectConfig, PROTECT_CONFIG_PATH } from "./lib/protect-config.ts";
 import {
 	bashCommandReason,
 	isPlanCommand,
+	openedPathReason,
 	type PathPolicy,
 	planModeReason,
 	protectedPathReason,
@@ -98,6 +102,18 @@ export default function (pi: ExtensionAPI) {
 		};
 	}
 
+	/** The rules applied to the file Pi's tool opens for `path`. A path that does not tell which file that is counts as protected. */
+	function openedReason(tool: string, path: string, access: "read" | "write", policy: PathPolicy): string | undefined {
+		let names: string[];
+		try {
+			names = openedNames(tool, path, policy.cwd, [canonical(policy.cwd), ...policy.harnessDirs]);
+		} catch (error) {
+			return `cannot tell which file ${path} is (${error instanceof Error ? error.message : String(error)})`;
+		}
+		const reason = openedPathReason(access, names, policy);
+		return reason ? `${tool} would open ${reason}` : undefined;
+	}
+
 	pi.on("input", (event) => {
 		// Steering and follow-up messages join the running run and keep its mode.
 		if (event.source === "extension" || event.streamingBehavior) return undefined;
@@ -119,9 +135,12 @@ export default function (pi: ExtensionAPI) {
 			reason = bashCommandReason(String(input.command ?? ""), policy);
 		} else if (name === "edit" || name === "write") {
 			const path = String(input.path ?? "");
-			reason = protectedPathReason(path, policy) ?? (planMode ? planModeReason(path, ctx.cwd) : undefined);
-		} else if (typeof input.path === "string" && input.path) {
-			reason = protectedReadReason(input.path, policy);
+			reason =
+				protectedPathReason(path, policy) ??
+				openedReason(name, path, "write", policy) ??
+				(planMode ? planModeReason(piPath(path, ctx.cwd), ctx.cwd) : undefined);
+		} else if (typeof input.path === "string" && input.path && policy.read.length) {
+			reason = protectedReadReason(input.path, policy) ?? openedReason(name, input.path, "read", policy);
 		}
 		return reason ? block(ctx, name, reason) : undefined;
 	});

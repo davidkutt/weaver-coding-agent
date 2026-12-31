@@ -116,9 +116,13 @@ function harnessReason(path: string, policy: PathPolicy): string | undefined {
 
 /** Reason why `path` must not be read under the repository's rules, or undefined. */
 export function protectedReadReason(path: string, policy: PathPolicy): string | undefined {
-	const rel = repoPath(unquote(path), policy);
-	const glob = rel === undefined ? undefined : matchingGlob(rel, policy.read, policy.caseInsensitive);
-	return glob ? `${rel} is protected by ${PROTECT_CONFIG_PATH} (read: ${glob})` : undefined;
+	return repoRuleReason(repoPath(unquote(path), policy), "read", policy);
+}
+
+/** Reason why the repository-relative path `rel` is protected by the `key` list of `.pi/protect.json`, or undefined. */
+function repoRuleReason(rel: string | undefined, key: "read" | "write", policy: PathPolicy): string | undefined {
+	const glob = rel === undefined ? undefined : matchingGlob(rel, policy[key], policy.caseInsensitive);
+	return glob ? `${rel} is protected by ${PROTECT_CONFIG_PATH} (${key}: ${glob})` : undefined;
 }
 
 /**
@@ -173,9 +177,7 @@ function policyWriteReason(path: string, policy: PathPolicy): string | undefined
 	if (harness) return harness;
 	const read = protectedReadReason(path, policy);
 	if (read) return read;
-	const rel = repoPath(path, policy);
-	const glob = rel === undefined ? undefined : matchingGlob(rel, policy.write, policy.caseInsensitive);
-	return glob ? `${rel} is protected by ${PROTECT_CONFIG_PATH} (write: ${glob})` : undefined;
+	return repoRuleReason(repoPath(path, policy), "write", policy);
 }
 
 /**
@@ -206,6 +208,41 @@ function builtInPathReason(cleaned: string, caseInsensitive?: boolean): string |
 		return `${cleaned} is inside ${HARNESS_DIR}/, the harness configuration (gate, protection rules, settings); the user changes it`;
 	}
 	return undefined;
+}
+
+/**
+ * `value` as APFS compares file names: composed and decomposed characters are the same, and so are
+ * all cases of a letter, also where one letter becomes two (`ß` and `SS`). Dotless `ı` stays apart.
+ */
+function foldedName(value: string): string {
+	const parts = value.normalize("NFD").split("\u0131");
+	return parts.map((part) => part.toUpperCase().toLowerCase()).join("\u0131").normalize("NFC");
+}
+
+/**
+ * Reason why a file tool must not open a file, or undefined. `names` are the absolute paths the file
+ * has (lib/pi-path.ts: openedNames), taken literally: no quotes, `~` or variables. The built-in rules
+ * look at the part below the repository, so a repository inside a protected directory stays
+ * writable. Ignoring case, names are compared as APFS does (foldedName).
+ */
+export function openedPathReason(access: "read" | "write", names: readonly string[], policy: PathPolicy): string | undefined {
+	const literal: PathPolicy = { ...policy, canonical: undefined };
+	const cwd = policy.canonical?.(policy.cwd) ?? policy.cwd;
+	const folded: PathPolicy = { ...literal, write: policy.write.map(foldedName), read: policy.read.map(foldedName), harnessDirs: policy.harnessDirs.map(foldedName) };
+	for (const name of names) {
+		const rel = repoPath(name, { ...literal, cwd }) ?? repoPath(name, literal);
+		const reason =
+			literalPathReason(access, name, rel, literal) ??
+			(policy.caseInsensitive ? literalPathReason(access, foldedName(name), rel && foldedName(rel), folded) : undefined);
+		if (reason) return reason;
+	}
+	return undefined;
+}
+
+function literalPathReason(access: "read" | "write", path: string, rel: string | undefined, policy: PathPolicy): string | undefined {
+	const read = () => repoRuleReason(rel, "read", policy);
+	if (access === "read") return read();
+	return builtInPathReason(rel ?? path, policy.caseInsensitive) ?? harnessReason(path, policy) ?? read() ?? repoRuleReason(rel, "write", policy);
 }
 
 /** In plan mode only PLAN.md in the working directory may be written. */

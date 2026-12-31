@@ -42,6 +42,7 @@ weaver/                  must live at ~/dev/weaver
 │       │                     serve the Cursor adapter
 │       ├── bird-meter.ts     the meter: compaction point as Pi computes it, trunk gauge, notes, cost sum,
 │       │                     /meter texts
+│       ├── pi-path.ts        which file Pi's file tools open for a path, for the safety gate
 │       └── role-run.ts       role runs of pi-run.sh: role files, models from enabledModels, thinking
 │                             levels, base ref, Pi's arguments per role (the knowledge base for scout,
 │                             planner and worker, no MCP for the reviewer), the read-only verdict
