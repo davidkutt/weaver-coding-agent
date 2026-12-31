@@ -28,12 +28,23 @@ if [ -n "$grandparent_pid" ]; then
   grandparent=$(ps -o comm= -p "$grandparent_pid" 2>/dev/null)
 fi
 
-line=$(printf '{"time":"%s","hook":"%s","probe":"%s","bytes":%s,"cwd":"%s","dollar0":"%s","PATH":"%s","SHELL":"%s","parent":"%s","grandparent":"%s","onPath":{"node":"%s","npm":"%s","git":"%s","bash":"%s"}}' \
-  "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(esc "$event")" "$(esc "$form")" "${bytes:-0}" \
-  "$(esc "$PWD")" "$(esc "$0")" "$(esc "${PATH:-}")" "$(esc "${SHELL:-}")" \
-  "$(esc "$parent")" "$(esc "$grandparent")" \
-  "$(esc "$(command -v node 2>/dev/null)")" "$(esc "$(command -v npm 2>/dev/null)")" \
-  "$(esc "$(command -v git 2>/dev/null)")" "$(esc "$(command -v bash 2>/dev/null)")")
+# Every value on its own first, then one printf straight into the file. bash 3.2 (macOS's /bin/sh)
+# gives up on what printf still has to write into a full pipe when a process of the same shell ends
+# at that moment ("printf: write error: Interrupted system call"). Built as line=$(printf … "$(esc …)"),
+# a long line was cut after a few thousand characters now and then (31.12.2026).
+now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+event=$(esc "$event")
+form=$(esc "$form")
+cwd=$(esc "$PWD")
+dollar0=$(esc "$0")
+search_path=$(esc "${PATH:-}")
+login_shell=$(esc "${SHELL:-}")
+parent=$(esc "$parent")
+grandparent=$(esc "$grandparent")
+on_path_node=$(esc "$(command -v node 2>/dev/null)")
+on_path_npm=$(esc "$(command -v npm 2>/dev/null)")
+on_path_git=$(esc "$(command -v git 2>/dev/null)")
+on_path_bash=$(esc "$(command -v bash 2>/dev/null)")
 
 # The four probes start at the same moment, and the shell may write one long line in several
 # pieces: on 17.11.2026 two lines of the capture came out interleaved. A directory serves as the
@@ -50,7 +61,9 @@ while ! mkdir "$lock" 2>/dev/null; do
   fi
   sleep 0.05
 done
-printf '%s\n' "$line" >>"$dir/capture.jsonl"
+printf '{"time":"%s","hook":"%s","probe":"%s","bytes":%s,"cwd":"%s","dollar0":"%s","PATH":"%s","SHELL":"%s","parent":"%s","grandparent":"%s","onPath":{"node":"%s","npm":"%s","git":"%s","bash":"%s"}}\n' \
+  "$now" "$event" "$form" "${bytes:-0}" "$cwd" "$dollar0" "$search_path" "$login_shell" \
+  "$parent" "$grandparent" "$on_path_node" "$on_path_npm" "$on_path_git" "$on_path_bash" >>"$dir/capture.jsonl"
 [ "$tries" -lt 40 ] && rmdir "$lock" 2>/dev/null
 printf '{}\n'
 exit 0
