@@ -185,11 +185,6 @@ describe("bashCommandReason with a repository policy", () => {
 		}
 		for (const path of ["/dev/stderr.txt", "/dev/fd/2x", "/dev/fd", "/work/dev/stderr"]) assert.match(bashCommandReason(`npm test > ${path}`, unclear) ?? "passed", /does not tell which file it is/, path);
 	});
-	it("takes a word for data only when it is itself too long for a path, not when the folder is deep", () => {
-		const deep = policy({ cwd: `/${"a".repeat(4090)}`, names: () => { throw new Error("too long"); } });
-		assert.match(bashCommandReason("echo x > link.txt", deep) ?? "passed", /link\.txt does not tell which file it is/);
-		assert.equal(bashCommandReason(`echo x > ${"b".repeat(4097)}`, deep), undefined);
-	});
 	it("keeps the built-in rules without a policy", () => {
 		assert.equal(bashCommandReason("pnpm eval --split test"), undefined);
 		assert.ok(bashCommandReason("git push"));

@@ -26,6 +26,8 @@ tree.link("repo/shortcut", "docs");
 tree.link("repo/linked", "../outside");
 tree.link("repo/ext", "../outside");
 tree.link("repo/loop", "loop");
+tree.link("repo/gitlink", ".git");
+tree.link("repo/pilink", ".pi");
 const repo = join(tree.root, "repo");
 
 // The gate takes the harness directories from the environment when it is loaded.
@@ -196,6 +198,22 @@ describe("safety gate: the file a shell command writes or reads", () => {
 		assert.match(gate.command(`echo x > /.vol/${dev}/${ino}`) ?? "passed", /redirect would write \/\.vol\/\d+\/\d+ does not tell which file it is/);
 	});
 
+	// The shell shortens these before it opens the file: `${X}` without a value to nothing, `[cc…]` to one letter.
+	const unset = "${X}".repeat(1200);
+	const changes = (path: string) => [...writes(path), `rm ${path}`, `mv ${path} old`, `mv src/app.ts ${path}`];
+
+	it("blocks a long word that the shell shortens to a protected file behind a link", () => {
+		for (const path of [`gitlink/${unset}config`, `gitlink/[${"c".repeat(5000)}]onfig`, `pilink/${unset}gate.json`, `shortcut/new/${unset}a.md`]) {
+			for (const command of changes(path)) assert.match(gate.command(command) ?? "passed", /^Blocked by safety-gate/, command.slice(0, 60));
+		}
+	});
+
+	it("blocks such a word under macOS's other path to the repository and the harness", macOS, () => {
+		for (const path of [`${repo}/docs/new/${unset}a.md`, `${tree.root}/home/.claude/${unset}settings.json`, `${tree.root}/home/.agents/${unset}x.md`]) {
+			for (const command of changes(`/System/Volumes/Data${path}`)) assert.match(gate.command(command) ?? "passed", /^Blocked by safety-gate/, command.slice(0, 60));
+		}
+	});
+
 	it("leaves everything else alone", () => {
 		const elsewhere = ["shortcut/open.md", "linked/other.md", "new.txt", "new dir/a.txt", "a/new/dir/b.txt", "../sibling/a.txt", "/tmp/scratch.txt", "/private/tmp/scratch.txt", "@scope/x.ts", "loop", ".env.example"];
 		for (const path of [...elsewhere, "/dev/null", "/dev/stderr", "/dev/stdout", "/dev/fd/2", "/dev/tty", "$OUT/log.txt"]) {
@@ -203,8 +221,7 @@ describe("safety gate: the file a shell command writes or reads", () => {
 		}
 		const commands = ["npm test 2>&1 | tail -5", "cat .env", "cat evals/dev.jsonl", "cat shortcut/open.md", "ls linked", "ls packages/@scope/x node_modules/@types/node", "cp docs/locked.md /tmp/copy.md", "curl -s https://example.com/a.json"];
 		for (const command of commands) assert.equal(gate.command(command), undefined, command);
-		// A word too long for a path is data, also where a path to write would stand.
-		const long = "QUJD/".repeat(2000);
-		for (const command of [`echo ${long} | base64 -d`, `cat > page.xml <<'EOF'\n<data>${long}</data>\nEOF`, `sed -i s/a/${long}/ src/app.ts`]) assert.equal(gate.command(command), undefined, command.slice(0, 60));
+		// A word too long for a path is data.
+		assert.equal(gate.command(`echo ${"QUJD/".repeat(2000)} | base64 -d`), undefined);
 	});
 });
