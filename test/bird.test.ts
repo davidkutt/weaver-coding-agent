@@ -36,7 +36,7 @@ describe("activity and colour", () => {
 		const strong = run(start, { type: "model", modelId: GLM });
 		assert.equal(birdColor(strong), "error");
 		const back = next(strong, { type: "model", modelId: FLASH });
-		assert.equal(birdColor(back), "accent");
+		assert.equal(birdColor(back), "success");
 		assert.equal(back.strongUsed, "glm");
 		const repair = run(start, { type: "turn_start", repair: { round: 1, of: 2 } });
 		assert.equal(birdColor(repair), "warning");

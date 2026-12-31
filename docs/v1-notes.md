@@ -1,6 +1,31 @@
 # V1 – Abweichungen vom Plan und Befunde
 
-Stand 29.12.2026, Pi 1.5.0 (`@earendil-works/pi-coding-agent`; das alte Paket `@mariozechner/pi-coding-agent` ist abgekündigt). Die Abschnitte stehen in umgekehrter Reihenfolge: zuerst das zweite Update vom 29.12. (keine Anfrage ohne ZDR-Vorgaben), dann das erste vom 29.12. (DeepSeek V4.1 Flash 1214 und GLM 5.4), dann das vom 01.12. (`/weaver-review` liest Rollenläufe), dann das zweite vom 30.11. (Knowledge Base auf QMD, auch für Container-Läufe), dann das erste vom 30.11. (Rollenläufe für headless `pi-run.sh`), dann das vom 25.11. (Stand der Knowledge-Base-Quellen), dann das vierte vom 24.11. (Kontext und Kosten am Stamm des Spechts), dann das dritte vom 24.11. (Specht nur noch auf der Sitzstange), dann das zweite vom 24.11. (Sitzstange für den Specht), dann das erste vom 24.11. (weaver als Standard-Herkunft im Review), dann das vom 21.11. (Review pro Pull Request), dann das zweite vom 18.11. (Review des Cursor-Adapters), dann das erste vom 18.11. (Cursor-Adapter), dann das vom 17.11. (Supervision-Skills für Cursor und Pi), dann der Nachtrag vom 15.11. (Übergabe vom 10.11. auf dem Mac nachgeprüft), dann das Update vom 15.11. (eigenes Metadata Document), dann das vom 12.11. (Knowledge Base), dann das zweite Update vom 10.11. (Messung, Supervision-Skills, Prüfung auf abgeschwächte Tests), dann das erste vom 10.11. (Setup-Härtung und Modell-Passung), dann das vom 08.11. (Kimi K3.1 Pro als Ersatzmodell), dann Strategie A vom 07.11., dann der Teil vom 30.10. (Update „GLM 5.3 & DeepSeek über OpenRouter“). Grundlage sind die Docs, der Quellcode und die Typdeklarationen aus den npm-Paketen. pi.dev selbst war aus der Build-Umgebung bis zum Update vom 29.12. nicht erreichbar.
+Stand 31.12.2026, Pi 1.5.0 (`@earendil-works/pi-coding-agent`; das alte Paket `@mariozechner/pi-coding-agent` ist abgekündigt). Die Abschnitte stehen in umgekehrter Reihenfolge: zuerst das Update vom 31.12. (Grünspecht), dann das zweite vom 29.12. (keine Anfrage ohne ZDR-Vorgaben), dann das erste vom 29.12. (DeepSeek V4.1 Flash 1214 und GLM 5.4), dann das vom 01.12. (`/weaver-review` liest Rollenläufe), dann das zweite vom 30.11. (Knowledge Base auf QMD, auch für Container-Läufe), dann das erste vom 30.11. (Rollenläufe für headless `pi-run.sh`), dann das vom 25.11. (Stand der Knowledge-Base-Quellen), dann das vierte vom 24.11. (Kontext und Kosten am Stamm des Spechts), dann das dritte vom 24.11. (Specht nur noch auf der Sitzstange), dann das zweite vom 24.11. (Sitzstange für den Specht), dann das erste vom 24.11. (weaver als Standard-Herkunft im Review), dann das vom 21.11. (Review pro Pull Request), dann das zweite vom 18.11. (Review des Cursor-Adapters), dann das erste vom 18.11. (Cursor-Adapter), dann das vom 17.11. (Supervision-Skills für Cursor und Pi), dann der Nachtrag vom 15.11. (Übergabe vom 10.11. auf dem Mac nachgeprüft), dann das Update vom 15.11. (eigenes Metadata Document), dann das vom 12.11. (Knowledge Base), dann das zweite Update vom 10.11. (Messung, Supervision-Skills, Prüfung auf abgeschwächte Tests), dann das erste vom 10.11. (Setup-Härtung und Modell-Passung), dann das vom 08.11. (Kimi K3.1 Pro als Ersatzmodell), dann Strategie A vom 07.11., dann der Teil vom 30.10. (Update „GLM 5.3 & DeepSeek über OpenRouter“). Grundlage sind die Docs, der Quellcode und die Typdeklarationen aus den npm-Paketen. pi.dev selbst war aus der Build-Umgebung bis zum Update vom 29.12. nicht erreichbar.
+
+## Update 31.12.2026: Der Specht ist ein Grünspecht
+
+Davids Wunsch: Der ASCII-Specht soll realitätsnäher aussehen und ein Grünspecht sein. Die Entscheidung steht im Runbook („Entschieden“, 31.12., „Specht: Grünspecht“).
+
+```
+    ,;;;,_   |##|
+  .;;'(@)==- |##|
+  /%%%%'":)-<|##|
+ (%%%%%:::)-<|##|
+  `\\\%%\\\\\|##|
+```
+
+**Was sich ändert:**
+
+- `extensions/lib/bird-perch.ts`: neues Bild mit den Merkmalen eines männlichen Grünspechts: roter Scheitel bis in den Nacken, schwarze Maske um das helle Auge, schwarzer Bartstreif mit rotem Kern, grüner Rücken und Flügel, heller Bauch, gelber Bürzel, langer Schnabel. Jeder Teil hat seine eigene Theme-Farbe; „schwarz“ ist `dim`, damit es auf dunklem Grund sichtbar bleibt.
+- Er hängt jetzt am Stamm: Füße und Stützschwanz berühren ihn in jeder Pose, nur der Kopf holt aus, schlägt und dreht sich weg. Vorher rutschte der ganze Vogel hin und her. Beim Picken hält er das Ausholen einen Takt lang; Schlagtakt und Späne bleiben gleich.
+- `extensions/lib/bird.ts`: `birdColor` liefert im Normalfall `success` statt `accent` (in Pis Themes Violett). Rot auf dem starken Modell und Gelb in der Reparaturrunde färben nur noch das Gefieder. `BirdColor` kennt zusätzlich `text` für das Auge.
+- Stamm, Späne und Sprechblase rücken zwei Spalten nach rechts. Die Blase erscheint damit erst ab 35 statt 33 Spalten, die Sitzstange weiter ab 18.
+
+**Befund:** Zwei Tests des Cursor-Adapters schlagen auf Davids Mac fehl, auf `main` genauso: `runs the check in an environment where pushes and GitHub writes fail …` (`credential.helper` ist dort `osxkeychain` statt leer) und `probe.sh prints {} …`. Nicht Teil dieser Änderung, offen.
+
+**Getestet:** Typecheck und Unit-Tests (782 Tests, 780 grün, die zwei roten siehe Befund; `test/bird-perch.test.ts` an das neue Bild angepasst, neu darin: Farben und Form des Grünspechts, Füße und Schwanz in jeder Pose am Stamm), `npm run e2e` (alle Szenarien). Alle Posen aus der echten Zeichenfunktion als Bild in Menlo gerendert, mit angenäherten Farben für ein dunkles und ein helles Theme. Dazu das echte Pi 1.5.0 interaktiv in tmux (100 Spalten, eigenes Agent-Verzeichnis, ohne Modell): Leerlauf und Herausschauen beim Tippen.
+
+**Nicht getestet:** Apple Terminal selbst; ein ganzer Lauf im echten Pi (Picken, Trommeln, roter und gelber Vogel nur im Unit-Test und im gerenderten Bild).
 
 ## Update 29.12.2026 (zweites): keine Anfrage an OpenRouter ohne ZDR-Vorgaben
 
