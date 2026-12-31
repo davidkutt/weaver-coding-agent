@@ -8,11 +8,11 @@ import { STRONG_MODELS } from "./router-logic.ts";
  * plus a clock that says when the current pose started and when the bird last had something to do.
  * Pure and unit-tested; no Pi imports.
  *
- *      ,;;;,_   |##|      .----------------------------------------.
- *    .;;'(^)==- |o#|      < gate green in 41s. pecked 3, drummed 1 )
- *    /%%%%'":)-<|##|      `----------------------------------------'
- *   (%%%%%:::)-<|##|
- *    `\\\%%\\\\\|##|
+ *      ,;;,_   |##|      .----------------------------------------.
+ *     ;;(^)==- |o#|      < gate green in 41s. pecked 3, drummed 1 )
+ *     \%'":)--<|##|      `----------------------------------------'
+ *      \%%%:)-<|##|
+ *       `\%\\\\|##|
  *
  * It is a green woodpecker (Picus viridis), a male: red from the forehead to the nape, a black mask
  * around the pale eye, a black moustache with a red centre, green back and wings over a pale belly, a
@@ -116,7 +116,7 @@ function frameIndex(state: BirdState, clock: PerchClock, now: number): number {
 
 /** Columns: a one-column margin, the bird with its feet and tail on the trunk, the trunk, the chips, the bubble. */
 const BODY_X = 1;
-const BIRD_WIDTH = 12;
+const BIRD_WIDTH = 10;
 const TRUNK_X = BODY_X + BIRD_WIDTH;
 const CHIPS_X = TRUNK_X + 4;
 const CHIPS_END = CHIPS_X + 4;
@@ -125,7 +125,7 @@ const BUBBLE_X = CHIPS_END + 2;
 const BEAK_ROW = 1;
 
 /** The head's columns: only the head moves. At STRIKE the beak touches the trunk. */
-const HEAD_WIDTH = 10;
+const HEAD_WIDTH = 8;
 const STRIKE = TRUNK_X - HEAD_WIDTH;
 const REST = STRIKE - 1;
 const WINDUP = STRIKE - 2;
@@ -147,22 +147,22 @@ const PART_COLORS: Record<string, BirdColor> = {
 
 /** Crown; nape, mask with the eye, beak; moustache. */
 const headRows = (eye: string): SpriteRow[] => [
-	["  ,;;;,_  ", "  rrrrrr  "],
-	[`.;;'(${eye})==-`, "rrrrkekbbb"],
-	["     '\"   ", "     kr   "],
+	[" ,;;,_  ", " rrrrr  "],
+	[`;;(${eye})==-`, "rrkekbbb"],
+	["  '\"    ", "  kr    "],
 ];
 const awayRows = (eye: string): SpriteRow[] => [
-	["  _,;;;,  ", "  rrrrrr  "],
-	[`-==(${eye})';;.`, "bbbkekrrrr"],
-	["   \"'     ", "   rk     "],
+	["  _,;;, ", "  rrrrr "],
+	[`-==(${eye});;`, "bbbkekrr"],
+	["    \"'  ", "    rk  "],
 ];
 
-/** Shoulder, wing and belly with a foot each; wing tips, rump and the tail that props the bird. */
+/** Shoulder, wing and belly with a foot each; wing tip, rump and the tail that props the bird. Slim, and leaning in towards the tail. */
 const BODY_Y = 2;
 const BODY: readonly SpriteRow[] = [
-	[" /%%%%:::)-<", " gggggpppgbb"],
-	["(%%%%%:::)-<", "ggggggpppgbb"],
-	[" `\\\\\\%%\\\\\\\\\\", " ggggyykkkkk"],
+	[" \\%%::)--<", " gggppgbbb"],
+	["  \\%%%:)-<", "  ggggpgbb"],
+	["   `\\%\\\\\\\\", "   ggykkkk"],
 ];
 
 /** Peck: wind up and hold, swing, strike, recoil. Drum: short, quick strikes. */

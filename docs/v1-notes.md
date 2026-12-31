@@ -1,6 +1,24 @@
 # V1 – Abweichungen vom Plan und Befunde
 
-Stand 31.12.2026, Pi 1.5.0 (`@earendil-works/pi-coding-agent`; das alte Paket `@mariozechner/pi-coding-agent` ist abgekündigt). Die Abschnitte stehen in umgekehrter Reihenfolge: zuerst das Update vom 31.12. (Grünspecht), dann das zweite vom 29.12. (keine Anfrage ohne ZDR-Vorgaben), dann das erste vom 29.12. (DeepSeek V4.1 Flash 1214 und GLM 5.4), dann das vom 01.12. (`/weaver-review` liest Rollenläufe), dann das zweite vom 30.11. (Knowledge Base auf QMD, auch für Container-Läufe), dann das erste vom 30.11. (Rollenläufe für headless `pi-run.sh`), dann das vom 25.11. (Stand der Knowledge-Base-Quellen), dann das vierte vom 24.11. (Kontext und Kosten am Stamm des Spechts), dann das dritte vom 24.11. (Specht nur noch auf der Sitzstange), dann das zweite vom 24.11. (Sitzstange für den Specht), dann das erste vom 24.11. (weaver als Standard-Herkunft im Review), dann das vom 21.11. (Review pro Pull Request), dann das zweite vom 18.11. (Review des Cursor-Adapters), dann das erste vom 18.11. (Cursor-Adapter), dann das vom 17.11. (Supervision-Skills für Cursor und Pi), dann der Nachtrag vom 15.11. (Übergabe vom 10.11. auf dem Mac nachgeprüft), dann das Update vom 15.11. (eigenes Metadata Document), dann das vom 12.11. (Knowledge Base), dann das zweite Update vom 10.11. (Messung, Supervision-Skills, Prüfung auf abgeschwächte Tests), dann das erste vom 10.11. (Setup-Härtung und Modell-Passung), dann das vom 08.11. (Kimi K3.1 Pro als Ersatzmodell), dann Strategie A vom 07.11., dann der Teil vom 30.10. (Update „GLM 5.3 & DeepSeek über OpenRouter“). Grundlage sind die Docs, der Quellcode und die Typdeklarationen aus den npm-Paketen. pi.dev selbst war aus der Build-Umgebung bis zum Update vom 29.12. nicht erreichbar.
+Stand 31.12.2026, Pi 1.5.0 (`@earendil-works/pi-coding-agent`; das alte Paket `@mariozechner/pi-coding-agent` ist abgekündigt). Die Abschnitte stehen in umgekehrter Reihenfolge: zuerst das zweite Update vom 31.12. (schlanker Grünspecht), dann das erste vom 31.12. (Grünspecht), dann das zweite vom 29.12. (keine Anfrage ohne ZDR-Vorgaben), dann das erste vom 29.12. (DeepSeek V4.1 Flash 1214 und GLM 5.4), dann das vom 01.12. (`/weaver-review` liest Rollenläufe), dann das zweite vom 30.11. (Knowledge Base auf QMD, auch für Container-Läufe), dann das erste vom 30.11. (Rollenläufe für headless `pi-run.sh`), dann das vom 25.11. (Stand der Knowledge-Base-Quellen), dann das vierte vom 24.11. (Kontext und Kosten am Stamm des Spechts), dann das dritte vom 24.11. (Specht nur noch auf der Sitzstange), dann das zweite vom 24.11. (Sitzstange für den Specht), dann das erste vom 24.11. (weaver als Standard-Herkunft im Review), dann das vom 21.11. (Review pro Pull Request), dann das zweite vom 18.11. (Review des Cursor-Adapters), dann das erste vom 18.11. (Cursor-Adapter), dann das vom 17.11. (Supervision-Skills für Cursor und Pi), dann der Nachtrag vom 15.11. (Übergabe vom 10.11. auf dem Mac nachgeprüft), dann das Update vom 15.11. (eigenes Metadata Document), dann das vom 12.11. (Knowledge Base), dann das zweite Update vom 10.11. (Messung, Supervision-Skills, Prüfung auf abgeschwächte Tests), dann das erste vom 10.11. (Setup-Härtung und Modell-Passung), dann das vom 08.11. (Kimi K3.1 Pro als Ersatzmodell), dann Strategie A vom 07.11., dann der Teil vom 30.10. (Update „GLM 5.3 & DeepSeek über OpenRouter“). Grundlage sind die Docs, der Quellcode und die Typdeklarationen aus den npm-Paketen. pi.dev selbst war aus der Build-Umgebung bis zum Update vom 29.12. nicht erreichbar.
+
+## Update 31.12.2026 (zweites): schlanker Grünspecht
+
+Davids Rückmeldung zum Grünspecht: Er sieht übergewichtig aus. Der Rumpf war neun Spalten breit bei drei Zeilen Höhe.
+
+```
+   ,;;,_   |##|
+  ;;(@)==- |##|
+  \%'":)--<|##|
+   \%%%:)-<|##|
+    `\%\\\\|##|
+```
+
+**Was sich ändert:** In `extensions/lib/bird-perch.ts` ist der Rumpf sechs Spalten breit und hängt schräg, vom Kopf weg vom Stamm zum Schwanz am Stamm. Der Kopf ist zwei Spalten schmaler, der Schnabel bleibt drei Zeichen lang. Merkmale, Farben und Bewegung bleiben. Stamm, Späne und Sprechblase stehen wieder da, wo sie vor dem Grünspecht standen; die Blase erscheint wieder ab 33 Spalten.
+
+**Getestet:** Typecheck und Unit-Tests (782 Tests, 780 grün; rot sind dieselben zwei wie im ersten Update vom 31.12.), `npm run e2e` (alle Szenarien). Alle Posen aus der echten Zeichenfunktion in Menlo gerendert, mit angenäherten Farben für ein dunkles und ein helles Theme. Das echte Pi 1.5.0 in tmux, ohne Modell: Leerlauf und Herausschauen beim Tippen.
+
+**Nicht getestet:** Apple Terminal selbst; ein ganzer Lauf im echten Pi.
 
 ## Update 31.12.2026: Der Specht ist ein Grünspecht
 
