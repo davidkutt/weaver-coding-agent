@@ -1,7 +1,7 @@
 /**
- * The woodpecker: an ASCII bird on its own perch above the editor that shows what the agent is
- * doing, plus a text line in the footer (lib/bird.ts, lib/bird-perch.ts and lib/bird-meter.ts hold
- * the logic).
+ * The woodpecker: an ASCII bird, a green woodpecker, on its own perch above the editor that shows
+ * what the agent is doing, plus a text line in the footer (lib/bird.ts, lib/bird-perch.ts and
+ * lib/bird-meter.ts hold the logic).
  *
  * - It looks around while the agent reads, pecks while it edits or writes, drums while bash runs,
  *   blinks while it thinks, and listens at the trunk while the run settles.

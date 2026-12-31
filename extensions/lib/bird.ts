@@ -20,7 +20,7 @@ export type Tally = Record<ToolActivity, number>;
 export type Outcome = "green" | "red" | "stopped" | "done";
 
 /** Colours the extension maps to theme colours (Pi's `theme.fg` takes these names). */
-export type BirdColor = "accent" | "warning" | "error" | "success" | "muted" | "dim";
+export type BirdColor = "accent" | "warning" | "error" | "success" | "muted" | "dim" | "text";
 export type Paint = (color: BirdColor, text: string) => string;
 
 export interface Repair {
@@ -113,11 +113,11 @@ export function next(state: BirdState, event: BirdEvent): BirdState {
 	}
 }
 
-/** The bird's colour on the perch: red on the strong model, yellow in a repair round. */
+/** The plumage's colour on the perch: red on the strong model, yellow in a repair round, else a green woodpecker's green. */
 export function birdColor(state: BirdState): BirdColor {
 	if (state.strong) return "error";
 	if (state.repair) return "warning";
-	return "accent";
+	return "success";
 }
 
 const plain: Paint = (_color, text) => text;

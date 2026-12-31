@@ -33,7 +33,7 @@ weaver/                  must live at ~/dev/weaver
 │   ├── checkpoint.ts         git checkpoint before every prompt; /rewind, /checkpoints
 │   ├── provider-log.ts       records the upstream OpenRouter provider of every request in the session
 │   │                         file (from the stream, no extra request), for the session report
-│   ├── bird.ts               the woodpecker: an ASCII bird on a perch above the editor (lib/bird-perch.ts)
+│   ├── bird.ts               the woodpecker: an ASCII green woodpecker above the editor (lib/bird-perch.ts)
 │   │                         and a text line in the footer; looks, pecks, drums, turns red on the strong
 │   │                         model, keeps the gate result; its trunk is a meter of the context until
 │   │                         auto-compaction, the bubbles add the run's cost; /bird on|off, /meter

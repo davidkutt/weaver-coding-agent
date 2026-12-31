@@ -84,20 +84,49 @@ describe("perch drawing", () => {
 		}
 	});
 
-	it("keeps its text when painted and paints crest, trunk, chips and bubble apart", () => {
+	it("keeps its text when painted and paints the bird's parts, trunk, chips and bubble apart", () => {
 		const { state, clock } = play(...start(), tool(1200, "edit"));
 		const painted = perch(state, clock, 1200 + 3 * 120, 80, tag);
 		assert.deepEqual(painted.map(untag), perch(state, clock, 1200 + 3 * 120, 80));
-		assert.ok(painted[0].includes("<error>^</>"), "red crest");
-		assert.ok(painted[1].includes("<accent>( @ =></><muted>|.</><dim>#</><muted>|</><dim>'"), "bird, trunk with the hole, chip");
+		assert.ok(painted[0].includes("<error>,;;;,_</>"), "red crown");
+		assert.ok(
+			painted[1].includes("<error>.;;'</><dim>(</><text>@</><dim>)</><muted>==-|.</><dim>#</><muted>|</><dim>'"),
+			"red nape, black mask with the pale eye, beak, trunk with the hole, chip",
+		);
 		assert.ok(painted[1].endsWith("<</> <muted>tap tap - peck 1</> <dim>)</>"), "bubble in one run per colour");
 	});
 
-	it("has a two-column beak that points at the trunk, and the other way when it looks out", () => {
+	it("has a three-column beak that points at the trunk, and the other way when it looks out", () => {
 		const { state, clock } = play(...start());
-		assert.equal(perch(state, clock, 1000, 80)[1].slice(0, 15), "   ( @ =>  |##|");
+		assert.equal(perch(state, clock, 1000, 80)[1].slice(0, 17), "  .;;'(@)==- |##|");
 		const watching = noteInput(play().clock, 100);
-		assert.equal(perch(IDLE, watching, 100, 80)[1].slice(0, 15), "  <= @ )   |##|");
+		assert.equal(perch(IDLE, watching, 100, 80)[1].slice(0, 17), " -==(@)';;.  |##|");
+	});
+
+	it("is a green woodpecker: green back, pale belly, yellow rump, black tail propped on the trunk", () => {
+		const { state, clock } = play();
+		const painted = perch(state, clock, 0, 80, tag);
+		assert.deepEqual(painted.map((line) => untag(line).slice(0, 17)), [
+			"    ,;;;,_   |##|",
+			"  .;;'(@)==- |##|",
+			"  /%%%%'\":)-<|##|",
+			" (%%%%%:::)-<|##|",
+			"  `\\\\\\%%\\\\\\\\\\|##|",
+		]);
+		assert.ok(painted[2].includes("<success>/%%%%</><dim>'</><error>\"</><muted>:</><success>)</><muted>-<|</>"), painted[2]);
+		assert.ok(painted[3].includes("<success>(%%%%%</><muted>:::</><success>)</><muted>-<|</>"), painted[3]);
+		assert.ok(painted[4].includes("<success>`\\\\\\</><warning>%%</><dim>\\\\\\\\\\</>"), painted[4]);
+	});
+
+	it("keeps its feet and tail on the trunk in every pose; only the head moves", () => {
+		for (const { name, state, clock } of everyState()) {
+			for (let now = 2000; now < 6000; now += 37) {
+				const lines = perch(state, clock, now, 80);
+				assert.match(lines[2].slice(0, 14), /^ {2}\/%.*\)-<\|$/, `${name}: ${lines[2]}`);
+				assert.equal(lines[3].slice(0, 14), " (%%%%%:::)-<|", name);
+				assert.equal(lines[4].slice(0, 14), "  `\\\\\\%%\\\\\\\\\\|", name);
+			}
+		}
 	});
 
 	it("is the same for the same state and time", () => {
@@ -108,8 +137,8 @@ describe("perch drawing", () => {
 
 	it("leaves out the bubble when it would not fit eight characters", () => {
 		const { state, clock } = play();
-		assert.ok(!perch(state, clock, 100, 32).join("\n").includes("<"));
-		assert.ok(perch(state, clock, 100, 33).join("\n").includes("< ready..."));
+		assert.ok(!perch(state, clock, 100, 34).join("\n").includes("< "));
+		assert.ok(perch(state, clock, 100, 35).join("\n").includes("< ready..."));
 		assert.ok(perch(state, clock, 100, 80)[1].endsWith("< ready when you are )"));
 	});
 });
@@ -119,8 +148,8 @@ describe("perch poses", () => {
 		const { state, clock } = play(...start(), tool(1200, "edit"));
 		assert.equal(poseOf(state), "peck");
 		const at = (frame: number) => perch(state, clock, 1200 + frame * 120, 80)[1];
-		assert.ok(at(0).startsWith("  ( @ =>   |"), "wind-up");
-		assert.ok(at(3).startsWith("     ( @ =>|"), "beak on the trunk");
+		assert.ok(at(0).startsWith(" .;;'(@)==-  |"), "wind-up");
+		assert.ok(at(3).startsWith("   .;;'(@)==-|"), "beak on the trunk");
 		assert.ok(at(3).includes("|'"), "chip at the strike");
 		assert.equal(perchInterval(state, clock, 1200), 120);
 	});
@@ -130,14 +159,14 @@ describe("perch poses", () => {
 		assert.equal(poseOf(state), "drum");
 		assert.equal(perchInterval(state, clock, 1300), 60);
 		const lines = perch(state, clock, 1300 + 60, 80, tag);
-		assert.ok(lines[1].includes("<warning>( @ =></>"), "yellow bird");
+		assert.ok(lines[3].includes("<warning>(%%%%%</>"), "yellow bird");
 		assert.ok(lines[1].includes("<warning>repair 1/2 - hold on</>"));
 	});
 
 	it("turns red and names the strong model while it thinks", () => {
 		const { state, clock } = play(...start(), [1100, { type: "model", modelId: GLM }]);
 		const lines = perch(state, clock, 1100, 80, tag);
-		assert.ok(lines[1].includes("<error>( @ =></>"));
+		assert.ok(lines[3].includes("<error>(%%%%%</>"), "red bird");
 		assert.ok(untag(lines[1]).includes("< GLM 5.4 is thinking    )"));
 	});
 
@@ -150,14 +179,14 @@ describe("perch poses", () => {
 
 	it("looks around while reading and counts the looks", () => {
 		const { state, clock } = play(...start(), tool(1200, "read"), tool(1200, "grep"));
-		assert.ok(perch(state, clock, 1200, 80)[1].includes("( @ =>"));
-		assert.ok(perch(state, clock, 1200 + 2 * 300, 80)[1].includes("<= @ )"));
+		assert.ok(perch(state, clock, 1200, 80)[1].includes("(@)==-"));
+		assert.ok(perch(state, clock, 1200 + 2 * 300, 80)[1].includes("-==(@)"));
 		assert.equal(bubbleFor(state, clock, 1200)?.text, "looking around x2");
 	});
 
 	it("listens with the beak on the trunk while the gate runs", () => {
 		const { state, clock } = play(...start(), [1400, { type: "settle_check" }]);
-		assert.ok(perch(state, clock, 1400 + 400, 80)[1].startsWith("     ( O =>|"));
+		assert.ok(perch(state, clock, 1400 + 400, 80)[1].startsWith("   .;;'(O)==-|"));
 		assert.equal(bubbleFor(state, clock, 1400)?.text, "listening to the gate...");
 	});
 
@@ -186,11 +215,11 @@ describe("perch hole and chips", () => {
 		assert.ok(chipsAt("peck", 3).length >= 1);
 		for (let frame = 0; frame < 200; frame++) {
 			for (const chip of [...chipsAt("peck", frame), ...chipsAt("drum", frame)]) {
-				assert.ok(chip.x >= 15 && chip.x <= 19, `x ${chip.x}`);
+				assert.ok(chip.x >= 17 && chip.x <= 21, `x ${chip.x}`);
 				assert.ok(chip.y >= 0 && chip.y < PERCH_HEIGHT, `y ${chip.y}`);
 			}
 		}
-		assert.ok(chipsAt("peck", 3).every((chip) => chip.x === 15 && chip.y === 1), "chips start at the beak");
+		assert.ok(chipsAt("peck", 3).every((chip) => chip.x === 17 && chip.y === 1), "chips start at the beak");
 		const below = Array.from({ length: 200 }, (_, frame) => chipsAt("peck", frame)).flat().filter((chip) => chip.y > 1);
 		assert.ok(below.length > 0 && below.every((chip) => chip.char === "."), "chips fall below the beak");
 	});
@@ -219,16 +248,16 @@ describe("perch between runs", () => {
 
 	it("shows the result in its eye: happy after green, crossed after red", () => {
 		const happy = play(...start(), green(2000));
-		assert.ok(perch(happy.state, happy.clock, 2000, 80)[1].includes("( ^ =>"));
-		assert.ok(perch(happy.state, happy.clock, 2000, 80, tag)[1].includes("<accent>( ^ =></>"), "the eye is not painted like the crest");
+		assert.ok(perch(happy.state, happy.clock, 2000, 80)[1].includes("(^)==-"));
+		assert.ok(perch(happy.state, happy.clock, 2000, 80, tag)[1].includes("<text>^</>"), "the eye is not painted like the crown");
 		const red = play(...start(), [2000, { type: "settled", aborted: false, gate: { ok: false } }]);
-		assert.ok(perch(red.state, red.clock, 2000, 80)[1].includes("( x =>"));
+		assert.ok(perch(red.state, red.clock, 2000, 80)[1].includes("(x)==-"));
 	});
 
 	it("blinks now and then", () => {
 		const { state, clock } = play();
 		const eyes = Array.from({ length: 13 }, (_, frame) => perch(state, clock, frame * 300, 80)[1]);
-		assert.equal(eyes.filter((row) => row.includes("( - =>")).length, 1);
+		assert.equal(eyes.filter((row) => row.includes("(-)==-")).length, 1);
 	});
 
 	it("falls asleep after five minutes without a run or a keystroke, and a keystroke wakes it", () => {
@@ -236,16 +265,16 @@ describe("perch between runs", () => {
 		const awake = perch(state, clock, 2000 + SLEEP_AFTER_MS - 1, 80);
 		assert.ok(awake[1].includes("< gate green"));
 		const sleeping = perch(state, clock, 2000 + SLEEP_AFTER_MS + 2 * 700, 80);
-		assert.ok(sleeping[1].includes("( - =>"));
+		assert.ok(sleeping[1].includes("(-)==-"));
 		assert.ok(sleeping.join("\n").includes("z"), "snores");
-		assert.ok(!sleeping.join("\n").includes("<"), "no bubble while asleep");
+		assert.ok(!sleeping.join("\n").includes("< "), "no bubble while asleep");
 		assert.equal(bubbleFor(state, clock, 2000 + SLEEP_AFTER_MS), undefined);
 		assert.equal(perchInterval(state, clock, 2000 + SLEEP_AFTER_MS), 700);
 
 		const woken = noteInput(clock, 2000 + SLEEP_AFTER_MS + 5000);
 		const looking = perch(state, woken, 2000 + SLEEP_AFTER_MS + 5100, 80);
-		assert.ok(looking[1].includes("<= @ )"), "looks out at you while you type");
-		assert.ok(perch(state, woken, 2000 + SLEEP_AFTER_MS + 5000 + WATCH_MS, 80)[1].includes("( ^ =>"), "then back to the trunk");
+		assert.ok(looking[1].includes("-==(@)"), "looks out at you while you type");
+		assert.ok(perch(state, woken, 2000 + SLEEP_AFTER_MS + 5000 + WATCH_MS, 80)[1].includes("(^)==-"), "then back to the trunk");
 	});
 
 	it("never sleeps during a run", () => {
@@ -264,7 +293,7 @@ describe("perch between runs", () => {
 
 /** A meter view as bird.ts hands it over; `fill` null is unknown. */
 const view = (fill: number | null, extra: Partial<MeterView> = {}): MeterView => ({ context: fill === null ? {} : { fill }, ...extra });
-const trunk = (lines: string[]) => lines.map((line) => line.slice(11, 15));
+const trunk = (lines: string[]) => lines.map((line) => line.slice(13, 17));
 
 describe("perch meter", () => {
 	it("keeps every rule with a meter view: ASCII, never wider than the terminal, five rows", () => {
@@ -317,7 +346,7 @@ describe("perch meter", () => {
 	it("paints filled cells by level, free cells dim, walls and hole muted", () => {
 		const edits = play(...start(), tool(1100, "edit"), green(2000));
 		const rows = perch(edits.state, edits.clock, 2000, 80, tag, view(0.75));
-		assert.ok(rows[1].includes("<muted>|.</><warning>#</><muted>|</>"), rows[1]);
+		assert.ok(rows[1].includes("|.</><warning>#</><muted>|</>"), rows[1]);
 		assert.ok(rows[4].includes("<muted>|</><warning>##</><muted>|</>"), rows[4]);
 		assert.ok(rows[0].includes("<muted>|</><dim>::</><muted>|</>"), rows[0]);
 		assert.ok(perch(IDLE, startClock(0), 0, 80, tag, view(0.95))[4].includes("<error>##</>"));
@@ -379,10 +408,10 @@ describe("perch meter bubbles", () => {
 	it("cuts the result from the end, so the tally goes first and the nudge last", () => {
 		const { state, clock } = play(...start(), tool(1100, "edit"), tool(1101, "bash"), green(2000));
 		const meter = view(0.78, { runCost: 0.012 });
-		const bubble = (width: number) => perch(state, clock, 9000, width, plainPaint, meter)[1].slice(21);
+		const bubble = (width: number) => perch(state, clock, 9000, width, plainPaint, meter)[1].slice(23);
 		assert.equal(bubble(200), "< gate green in 41s. /compact? (78%). $0.012. pecked 1, drummed 1 )");
-		assert.equal(bubble(75), "< gate green in 41s. /compact? (78%). $0.012. pec... )");
-		assert.equal(bubble(63), "< gate green in 41s. /compact? (78%).... )");
+		assert.equal(bubble(77), "< gate green in 41s. /compact? (78%). $0.012. pec... )");
+		assert.equal(bubble(65), "< gate green in 41s. /compact? (78%).... )");
 	});
 });
 
@@ -395,7 +424,7 @@ describe("perch compaction scene", () => {
 		const rows = new Set(frames.flatMap((chips) => chips.filter((chip) => chip.char === "'").map((chip) => chip.y)));
 		assert.deepEqual(rows, new Set([0, 1, 2, 3, 4]), "every row sheds");
 		for (const chip of frames.flat()) {
-			assert.ok([9, 10, 15, 16].includes(chip.x), `beside the trunk: ${chip.x}`);
+			assert.ok([11, 12, 17, 18].includes(chip.x), `beside the trunk: ${chip.x}`);
 			assert.ok(chip.y >= 0 && chip.y < PERCH_HEIGHT);
 		}
 		assert.deepEqual(sceneChipsAt(-1), []);
@@ -432,7 +461,7 @@ describe("perch compaction scene", () => {
 		const { state, clock } = play(...start(), [4900, { type: "tool_start", toolName: "edit" }]);
 		for (let now = 5000; now < 5000 + SCENE_MS; now += 20) {
 			const row = perch(state, clock, now, 80, plainPaint, scene)[1];
-			assert.match(row, /\( @ =>/, `${now}: ${row}`);
+			assert.match(row, /\.;;'\(@\)==-/, `${now}: ${row}`);
 		}
 	});
 });

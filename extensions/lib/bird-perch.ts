@@ -8,11 +8,16 @@ import { STRONG_MODELS } from "./router-logic.ts";
  * plus a clock that says when the current pose started and when the bird last had something to do.
  * Pure and unit-tested; no Pi imports.
  *
- *     ,^.    |##|      .----------------------------------------.
- *    ( ^ =>  |o#|      < gate green in 41s. pecked 3, drummed 1 )
- *    /)  )   |##|      `----------------------------------------'
- *   /_/ /    |##|
- *    `-`     |##|
+ *      ,;;;,_   |##|      .----------------------------------------.
+ *    .;;'(^)==- |o#|      < gate green in 41s. pecked 3, drummed 1 )
+ *    /%%%%'":)-<|##|      `----------------------------------------'
+ *   (%%%%%:::)-<|##|
+ *    `\\\%%\\\\\|##|
+ *
+ * It is a green woodpecker (Picus viridis), a male: red from the forehead to the nape, a black mask
+ * around the pale eye, a black moustache with a red centre, green back and wings over a pale belly, a
+ * yellow rump. It clings to the trunk as the real one does, propped on its stiff tail, so the body
+ * stays put and only the head turns, winds up and strikes.
  *
  * With a meter view (bird-meter.ts, docs/tasks/bird-meter.md) the trunk's bark is a gauge of the
  * context until compaction, the bubble adds the run's cost, notes and the `/compact` nudge, and a
@@ -109,32 +114,60 @@ function frameIndex(state: BirdState, clock: PerchClock, now: number): number {
 
 // ---------------------------------------------------------------- layout
 
-/** The beak row: a see-through column, the head and a two-column beak, at the trunk or turned away. */
-const HEAD = (eye: string) => ` ( ${eye} =>`;
-const HEAD_AWAY = (eye: string) => `<= ${eye} )`;
-const BIRD_WIDTH = 7;
-
-/** Columns: a one-column margin, the bird, the trunk, the chips, the bubble. */
-const WINDUP = 1;
-const REST = 2;
-const RECOIL = 3;
-/** At STRIKE the beak touches the trunk. */
-const STRIKE = 4;
-const TRUNK_X = STRIKE + BIRD_WIDTH;
+/** Columns: a one-column margin, the bird with its feet and tail on the trunk, the trunk, the chips, the bubble. */
+const BODY_X = 1;
+const BIRD_WIDTH = 12;
+const TRUNK_X = BODY_X + BIRD_WIDTH;
 const CHIPS_X = TRUNK_X + 4;
 const CHIPS_END = CHIPS_X + 4;
 const BUBBLE_X = CHIPS_END + 2;
 /** The beak's row, where the hole is and the chips start. */
 const BEAK_ROW = 1;
 
-/** The bird facing the trunk (or turned away, looking out); spaces are see-through. */
-function birdSprite(eye: string, away: boolean): string[] {
-	return ["  ,^. ", away ? HEAD_AWAY(eye) : HEAD(eye), " /)  )", "/_/ / ", " `-`  "];
-}
+/** The head's columns: only the head moves. At STRIKE the beak touches the trunk. */
+const HEAD_WIDTH = 10;
+const STRIKE = TRUNK_X - HEAD_WIDTH;
+const REST = STRIKE - 1;
+const WINDUP = STRIKE - 2;
+/** Turned away, the skull stays on the neck and the beak points off the trunk. */
+const AWAY = 1;
 
-/** Peck: wind up, rest, recoil, strike, recoil. Drum: recoil, strike. */
-const PECK_STEPS = [WINDUP, REST, RECOIL, STRIKE, RECOIL];
-const DRUM_STEPS = [RECOIL, STRIKE];
+/** A sprite row: the characters and, below each, its part of the bird; a blank part is see-through. */
+type SpriteRow = readonly [art: string, parts: string];
+
+/** The parts' colours; `g`, the green plumage, takes the bird's colour (birdColor) and is not listed. */
+const PART_COLORS: Record<string, BirdColor> = {
+	r: "error", // crown, nape and the moustache's centre
+	k: "dim", // black: mask, moustache and tail
+	e: "text", // the pale eye
+	b: "muted", // beak and feet
+	p: "muted", // the pale belly
+	y: "warning", // the yellow rump
+};
+
+/** Crown; nape, mask with the eye, beak; moustache. */
+const headRows = (eye: string): SpriteRow[] => [
+	["  ,;;;,_  ", "  rrrrrr  "],
+	[`.;;'(${eye})==-`, "rrrrkekbbb"],
+	["     '\"   ", "     kr   "],
+];
+const awayRows = (eye: string): SpriteRow[] => [
+	["  _,;;;,  ", "  rrrrrr  "],
+	[`-==(${eye})';;.`, "bbbkekrrrr"],
+	["   \"'     ", "   rk     "],
+];
+
+/** Shoulder, wing and belly with a foot each; wing tips, rump and the tail that props the bird. */
+const BODY_Y = 2;
+const BODY: readonly SpriteRow[] = [
+	[" /%%%%:::)-<", " gggggpppgbb"],
+	["(%%%%%:::)-<", "ggggggpppgbb"],
+	[" `\\\\\\%%\\\\\\\\\\", " ggggyykkkkk"],
+];
+
+/** Peck: wind up and hold, swing, strike, recoil. Drum: short, quick strikes. */
+const PECK_STEPS = [WINDUP, WINDUP, REST, STRIKE, REST];
+const DRUM_STEPS = [REST, STRIKE];
 
 function isStrike(pose: Pose, frame: number): boolean {
 	if (frame < 0) return false;
@@ -144,6 +177,7 @@ function isStrike(pose: Pose, frame: number): boolean {
 }
 
 interface BirdPose {
+	/** The head's column. */
 	x: number;
 	eye: string;
 	away: boolean;
@@ -154,7 +188,7 @@ function birdPose(state: BirdState, clock: PerchClock, now: number, frame: numbe
 		case "think":
 			return { x: REST, eye: frame % 4 === 3 ? "-" : "@", away: false };
 		case "look":
-			return { x: REST, eye: "@", away: frame % 4 >= 2 };
+			return frame % 4 >= 2 ? { x: AWAY, eye: "@", away: true } : { x: REST, eye: "@", away: false };
 		case "peck":
 			return { x: PECK_STEPS[frame % PECK_STEPS.length], eye: "@", away: false };
 		case "drum":
@@ -163,7 +197,7 @@ function birdPose(state: BirdState, clock: PerchClock, now: number, frame: numbe
 			return { x: STRIKE, eye: frame % 2 === 1 ? "O" : "o", away: false };
 		case "idle": {
 			if (asleep(state, clock, now)) return { x: REST, eye: "-", away: false };
-			if (watching(state, clock, now)) return { x: REST, eye: "@", away: true };
+			if (watching(state, clock, now)) return { x: AWAY, eye: "@", away: true };
 			const mood = state.outcome === "green" ? "^" : state.outcome === "red" ? "x" : state.outcome === "stopped" ? "-" : "@";
 			const blink = (mood === "@" || mood === "^") && frame % 13 === 12;
 			return { x: REST, eye: blink ? "-" : mood, away: false };
@@ -380,14 +414,24 @@ class Canvas {
 		this.rows = Array.from({ length: height }, () => Array.from({ length: width }, () => ({ char: " " })));
 	}
 
-	/** Writes text at (x, y); with `seeThrough`, its spaces leave what is below. */
-	put(x: number, y: number, text: string, color: BirdColor | ((char: string) => BirdColor), seeThrough = false): void {
+	/** Writes text at (x, y). */
+	put(x: number, y: number, text: string, color: BirdColor | ((char: string) => BirdColor)): void {
 		const row = this.rows[y];
 		if (!row) return;
 		[...text].forEach((char, i) => {
 			const column = x + i;
-			if (column < 0 || column >= this.width || (seeThrough && char === " ")) return;
+			if (column < 0 || column >= this.width) return;
 			row[column] = { char, color: typeof color === "function" ? color(char) : color };
+		});
+	}
+
+	/** Draws a sprite at (x, y); its blank parts leave what is below. */
+	sprite(x: number, y: number, rows: readonly SpriteRow[], plumage: BirdColor): void {
+		rows.forEach(([art, parts], dy) => {
+			[...art].forEach((char, i) => {
+				const part = parts[i];
+				if (part !== " ") this.put(x + i, y + dy, char, PART_COLORS[part] ?? plumage);
+			});
 		});
 	}
 
@@ -453,12 +497,11 @@ export function perch(state: BirdState, clock: PerchClock, now: number, width: n
 		for (const chip of sceneChipsAt(Math.floor((now - meter.sceneAt) / SCENE_INTERVAL_MS))) canvas.put(chip.x, chip.y, chip.char, "dim");
 	}
 
-	// The bird; the crest is always red.
+	// The bird: the body clings to the trunk, the head moves over it. Only the plumage changes colour.
 	const bird = birdPose(state, clock, now, frame);
-	const body = birdColor(state);
-	birdSprite(bird.eye, bird.away).forEach((row, y) => {
-		canvas.put(bird.x, y, row, (char) => (y === 0 && char === "^" ? "error" : body), true);
-	});
+	const plumage = birdColor(state);
+	canvas.sprite(BODY_X, BODY_Y, BODY, plumage);
+	canvas.sprite(bird.x, 0, bird.away ? awayRows(bird.eye) : headRows(bird.eye), plumage);
 
 	for (const chip of chipsAt(pose, frame)) canvas.put(chip.x, chip.y, chip.char, "dim");
 
