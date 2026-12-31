@@ -156,16 +156,28 @@ else
 fi
 
 # Headless runs in Docker are deferred, so the daemon and the image are checked only on request.
+# On a Mac an app runs the daemon: the name of Docker's current context tells which one, also while
+# the daemon is down.
 docker_ok=0
+docker_app=""
+docker_start="start OrbStack or Docker Desktop, whichever you use"
 if [[ "$check_docker" != 1 ]]; then
   skip "docker: daemon and image not checked; only headless runs (docker/pi-run.sh) need them. Include them: $weaver_dir/scripts/doctor.sh --docker"
 elif ! have docker; then
-  fail "docker: not found on PATH. Fix: install Docker Desktop and start it"
-elif docker info >/dev/null 2>&1; then
-  docker_ok=1
-  pass "docker: the daemon is reachable"
+  fail "docker: not found on PATH. Fix: install OrbStack or Docker Desktop and start it"
 else
-  fail "docker: the daemon is not reachable. Fix: start Docker Desktop"
+  docker_context="$(docker context show 2>/dev/null)"
+  case "$docker_context" in
+    orbstack) docker_app="OrbStack" ;;
+    desktop-linux) docker_app="Docker Desktop" ;;
+  esac
+  [[ -z "$docker_app" ]] || docker_start="start $docker_app (Docker's context is $docker_context)"
+  if docker info >/dev/null 2>&1; then
+    docker_ok=1
+    pass "docker: the daemon is reachable${docker_app:+ ($docker_app)}"
+  else
+    fail "docker: the daemon is not reachable. Fix: $docker_start"
+  fi
 fi
 
 # ------------------------------------------------------------------ links
@@ -378,7 +390,7 @@ head_commit="$(git -C "$weaver_dir" rev-parse HEAD 2>/dev/null)"
 if [[ "$check_docker" != 1 ]]; then
   : # Left out together with the daemon check above; the SKIP line there covers both.
 elif [[ "$docker_ok" != 1 ]]; then
-  fail "image: not checked, Docker is not reachable. Fix: start Docker Desktop, then $weaver_dir/scripts/build-image.sh"
+  fail "image: not checked, Docker is not reachable. Fix: $docker_start, then $weaver_dir/scripts/build-image.sh"
 elif ! labels="$(docker image inspect --format '{{ index .Config.Labels "weaver.commit" }}|{{ index .Config.Labels "weaver.dirty" }}' "$image" 2>/dev/null)"; then
   fail "image: $image does not exist. Fix: $weaver_dir/scripts/build-image.sh"
 else

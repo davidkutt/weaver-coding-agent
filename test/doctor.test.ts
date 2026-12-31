@@ -70,6 +70,7 @@ echo "uv 0.13.6"
 	docker: `#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$STUB_DIR/docker-calls"
 if [[ "$1" == info ]]; then [[ "$STUB_DOCKER_UP" == 1 ]]; exit; fi
+if [[ "$*" == "context show" ]]; then echo "$STUB_DOCKER_CONTEXT"; exit 0; fi
 if [[ "$1 $2" == "image inspect" ]]; then
   [[ -n "$STUB_IMAGE_LABELS" ]] || { echo "Error response from daemon: No such image" >&2; exit 1; }
   echo "$STUB_IMAGE_LABELS"
@@ -159,6 +160,7 @@ function doctor(options: Options = {}) {
 		STUB_NODE_VERSION: "v22.18.0",
 		STUB_PNPM_VERSION: "10.34.9",
 		STUB_DOCKER_UP: "1",
+		STUB_DOCKER_CONTEXT: "orbstack",
 		STUB_IMAGE_LABELS: `${HEAD}|0`,
 		STUB_KEYCHAIN_ITEM: "1",
 		STUB_REAL_GIT: REAL_GIT,
@@ -229,7 +231,7 @@ describe("scripts/doctor.sh", () => {
 			"node: version 22.18.0",
 			"pnpm: version 10.34.9",
 			"uv: uv 0.13.6",
-			"docker: the daemon is reachable",
+			"docker: the daemon is reachable (OrbStack)",
 			"links: agent files and Claude Code skills are linked",
 			"models.json sets the rules for OpenRouter (zdr, data_collection: deny, require_parameters)",
 			"zdr: requests to OpenRouter without the rules are stopped (extensions/zdr-guard.ts, in sessions and subagents)",
@@ -356,9 +358,25 @@ describe("scripts/doctor.sh", () => {
 	it("--docker fails when the Docker daemon is down and does not guess about the image", () => {
 		const run = doctor({ args: ["--docker"], env: { STUB_DOCKER_UP: "0" } });
 		assert.equal(run.status, 1);
-		assert.match(run.line("docker:"), /^FAIL {2}docker: the daemon is not reachable\. Fix: start Docker Desktop$/);
-		assert.match(run.line("image:"), /^FAIL {2}image: not checked, Docker is not reachable\. Fix: .*build-image\.sh$/);
-		assert.equal(run.dockerCalls.trim(), "info", "the image is not inspected through a daemon that is down");
+		assert.match(run.line("docker:"), /^FAIL {2}docker: the daemon is not reachable\. Fix: start OrbStack \(Docker's context is orbstack\)$/);
+		assert.match(run.line("image:"), /^FAIL {2}image: not checked, Docker is not reachable\. Fix: start OrbStack .*build-image\.sh$/);
+		assert.deepEqual(run.dockerCalls.trim().split("\n"), ["context show", "info"], "the image is not inspected through a daemon that is down");
+	});
+
+	it("--docker names the app that runs the daemon: OrbStack, Docker Desktop, or both when Docker does not tell", () => {
+		const docker = (context: string, up: string) => doctor({ args: ["--docker"], env: { STUB_DOCKER_UP: up, STUB_DOCKER_CONTEXT: context } });
+		assert.match(docker("desktop-linux", "1").line("docker:"), /^PASS {2}docker: the daemon is reachable \(Docker Desktop\)$/);
+		const desktop = docker("desktop-linux", "0");
+		assert.match(desktop.line("docker:"), /Fix: start Docker Desktop \(Docker's context is desktop-linux\)$/);
+		assert.doesNotMatch(desktop.stdout, /OrbStack/);
+		for (const context of ["default", "colima", ""]) {
+			assert.match(docker(context, "1").line("docker:"), /^PASS {2}docker: the daemon is reachable$/, context);
+			const down = docker(context, "0");
+			for (const line of [down.line("docker:"), down.line("image:")]) assert.match(line, /Fix: start OrbStack or Docker Desktop, whichever you use/, context);
+		}
+		const missing = doctor({ args: ["--docker"], without: ["docker"] });
+		assert.match(missing.line("docker:"), /^FAIL {2}docker: not found on PATH\. Fix: install OrbStack or Docker Desktop and start it$/);
+		assert.match(missing.line("image:"), /Fix: start OrbStack or Docker Desktop, whichever you use, then /);
 	});
 
 	it("fails without an OpenRouter login; an exported key only earns warnings and is never printed", () => {
