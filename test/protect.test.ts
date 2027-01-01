@@ -178,6 +178,13 @@ describe("bashCommandReason with a repository policy", () => {
 	for (const command of allowed) {
 		it(`allows: ${command}`, () => assert.equal(bashCommandReason(command, policy()), undefined, command));
 	}
+	it("lets output go to the streams the process has open, which may name no file (Linux: /proc/self/fd/2 is a pipe)", () => {
+		const unclear = policy({ names: () => { throw new Error("no real path"); } });
+		for (const path of ["/dev/stderr", "/dev/stdout", "/dev/stdin", "/dev/fd/2", "/dev/fd/63"]) {
+			for (const command of [`npm test > ${path}`, `ls | tee ${path}`, `cat < ${path}`]) assert.equal(bashCommandReason(command, unclear), undefined, command);
+		}
+		for (const path of ["/dev/stderr.txt", "/dev/fd/2x", "/dev/fd", "/work/dev/stderr"]) assert.match(bashCommandReason(`npm test > ${path}`, unclear) ?? "passed", /does not tell which file it is/, path);
+	});
 	it("keeps the built-in rules without a policy", () => {
 		assert.equal(bashCommandReason("pnpm eval --split test"), undefined);
 		assert.ok(bashCommandReason("git push"));

@@ -28,7 +28,7 @@ node --version     # mindestens 22.18
 git --version
 pnpm --version     # 10.x
 uv --version
-docker --version   # Docker Desktop muss laufen
+docker --version   # OrbStack oder Docker Desktop muss laufen
 ```
 
 | Fehlt oder zu alt | So bekommst du es |
@@ -37,7 +37,7 @@ docker --version   # Docker Desktop muss laufen
 | Node | `brew install node` (jede Version ab 22.18) |
 | pnpm | `npm install -g pnpm@10` |
 | uv | `brew install uv` |
-| Docker | Docker Desktop installieren und starten |
+| Docker | OrbStack oder Docker Desktop installieren und starten |
 
 ## 2. OpenRouter vorbereiten (10 Minuten)
 
@@ -274,7 +274,7 @@ Jede Entscheidung steht als eine Zeile in `~/.local/state/weaver/cursor/log.json
 
 - **`.cursorignore` schützt nichts.** Im Capture las der Agent eine ignorierte Datei trotzdem: Read über einen Umweg, Grep „by reading it directly“, `cat` in der Sandbox. Der Leseschutz hängt allein an den Hooks; `.cursorignore` ist keine zweite Schicht.
 - **Keine Bereinigung der Ausgabe.** weaver entfernt aus der Ausgabe von grep, find, ls und bash die Zeilen, die eine geschützte Datei nennen. Cursor erlaubt das nur für MCP-Tools. Deshalb lehnt der Adapter eine Grep-Suche ganz ab, statt sie zu filtern, und Befehle wie `ls` oder `find`, die nur Dateinamen zeigen, laufen durch.
-- **Befehle sind ein Stolperdraht, keine Sandbox**, wie in weaver: `cd evals && cat "$(ls)"` kommt durch. Symlinks folgen die Regeln, soweit der Befehl den Link beim Namen nennt.
+- **Befehle sind ein Stolperdraht, keine Sandbox**, wie in weaver: `cd evals && cat "$(ls)"` kommt durch. Einen Symlink erkennen die Regeln nur, wenn er ausgeschrieben im Befehl steht: beim Schreiben als Ziel von `>`, `>>` oder einem Befehl, den sie kennen (`tee`, `cp`, `mv`, `rm`, `sed -i` und ähnliche), beim Lesen nur, wenn der Name einen Punkt oder Schrägstrich enthält. Ist `halt` ein Link auf eine lesegeschützte Datei, wird `cat ./halt` abgelehnt, `cat halt`, `cat<./halt`, `touch halt` und `echo x >& halt` kommen durch, ebenso ein Name mit Leerzeichen.
 - **Cloud Agents** führen Hooks auf Benutzerebene nicht aus.
 - **Die CLI im Headless-Modus** (`agent -p`) kennt kein `stop` und kein `beforeSubmitPrompt`, also kein Gate. Die interaktive CLI ist nicht getestet.
 - **Multi-root:** Im Capture meldete Cursor den Hooks nur einen Ordner. Lesen und Schreiben mit Pfad prüft der Adapter trotzdem nach den Regeln des richtigen Repos, eine Dateisuche ohne Pfad aber nur gegen den gemeldeten Ordner: Sie kann Dateinamen aus dem anderen Ordner zeigen.
@@ -306,7 +306,7 @@ Danach Cursor neu starten. Die Trust-Liste (`~/.config/weaver/cursor-trusted`) u
 | `doctor.sh`: `WARN  kb sources: …` | Der Notiz-Checkout einer Collection weicht vom Remote ab (anderer Branch, Commits dahinter oder davor, uncommittete Notizen, offene Pull Requests), der letzte Pull des Refresh-Jobs ist gescheitert oder übersprungen, oder die Prüfung ging nicht (offline, kein `gh`, keine Index-Datei `~/.config/qmd/granary.yml`). Die Zeile nennt den Fix. Danach auf den nächsten Lauf des Refresh-Jobs warten oder `git -C <ordner> pull --ff-only`, dann `qmd --index granary update` und `qmd --index granary embed`. `/kb-status` in einer Pi-Session zeigt dazu QMDs Seite; Runbook, M3, „Stand der Knowledge Base prüfen“. |
 | Beim Start: „MCP servers need attention: kb …“ | Der QMD-Dienst antwortet nicht. Pi arbeitet ohne Knowledge Base weiter. `~/dev/weaver/scripts/doctor.sh` nennt in der Zeile `knowledge base:` den Neustart (bash/zsh: `launchctl kickstart -k gui/$(id -u)/io.github.davidkutt.qmd-granary`, fish: `launchctl kickstart -k gui/(id -u)/io.github.davidkutt.qmd-granary`); in einer offenen Session danach `/mcp reconnect kb`. Runbook, M3. |
 | `curl http://localhost:8181/health` antwortet, `pi mcp list` aber nicht | QMD läuft unter einem anderen Port oder Index als im Vertrag (Runbook, M3). `agent/mcp.json` nicht ändern; den Dienst nach dem Vertrag einrichten. |
-| Container-Lauf ohne `mcp__kb__query`, obwohl QMD läuft | Der Container erreicht den Dienst nicht: QMD läuft ohne `QMD_ALLOWED_HOSTS=host.docker.internal` (Antwort 403), oder Docker Desktop reicht `host.docker.internal` nicht an den Loopback des Macs weiter (Test 14). Nie `--host 0.0.0.0`; den Befund in `docs/v1-notes.md` festhalten. |
+| Container-Lauf ohne `mcp__kb__query`, obwohl QMD läuft | Der Container erreicht den Dienst nicht: QMD läuft ohne `QMD_ALLOWED_HOSTS=host.docker.internal` (Antwort 403), oder OrbStack beziehungsweise Docker Desktop reicht `host.docker.internal` nicht an den Loopback des Macs weiter (Test 14). Nie `--host 0.0.0.0`; den Befund in `docs/v1-notes.md` festhalten. |
 | `pi-run.sh`: „error: no container key …“ | Der Container-Key fehlt im Schlüsselbund (Schritt 6). Ein exportierter `OPENROUTER_API_KEY` zählt absichtlich nicht. |
 | `pi-run.sh`: „image weaver-pi is stale …“ | Das Image stammt nicht vom aktuellen Commit, hat kein Label (mit `docker build` von Hand gebaut) oder wurde mit uncommitteten Änderungen gebaut. `~/dev/weaver/scripts/build-image.sh` ausführen; liegt es an `agent/settings.json`, vorher `git checkout agent/settings.json`. Bewusst trotzdem starten: `env PI_RUN_ALLOW_STALE_IMAGE=1 …/pi-run.sh …`. |
 | Cursor lehnt jeden Befehl ab: „the hook cannot start Node“ | Das Node, das `link.sh --cursor` sich gemerkt hat, gibt es nicht mehr (Node-Update, `fnm uninstall`). `~/dev/weaver/scripts/link.sh --cursor` erneut ausführen; `scripts/doctor.sh --cursor` zeigt den Pfad. |

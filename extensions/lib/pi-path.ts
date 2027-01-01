@@ -84,16 +84,16 @@ function identity(path: string): string | undefined {
 }
 
 /**
- * `path` as a path below the one of the `known` directories (by identity) it lies in, or `path`
- * itself. macOS reaches a directory by more than one path without any symlink
- * (`/System/Volumes/Data/Users` is `/Users`), and realpath keeps the one it was given.
+ * `path` as a path below the one of the `known` directories (by identity) it lies in, once for each
+ * path that directory is known by, or `path` itself. macOS reaches a directory by more than one path
+ * without any symlink (`/System/Volumes/Data/Users` is `/Users`), and realpath keeps the one it was given.
  */
-function belowKnownDir(path: string, known: ReadonlyMap<string | undefined, string>): string {
+function belowKnownDir(path: string, known: ReadonlyMap<string, readonly string[]>): string[] {
 	for (let dir = path; ; dir = dirname(dir)) {
 		const id = identity(dir);
 		const found = id === undefined ? undefined : known.get(id);
-		if (found !== undefined) return join(found, path.slice(dir.length));
-		if (dir === dirname(dir)) return path;
+		if (found) return found.map((spelling) => join(spelling, path.slice(dir.length)));
+		if (dir === dirname(dir)) return [path];
 	}
 }
 
@@ -127,9 +127,14 @@ export function fileNames(path: string, dirs: readonly string[]): string[] {
 	if (Buffer.byteLength(path) > MAX_PATH_BYTES) throw new Error(`the path is longer than ${MAX_PATH_BYTES} bytes`);
 	const names = linkNames(path);
 	requireRealPath(names[names.length - 1]);
-	// A directory that does not exist yet (`~/.agents`) is known by the one it would lie in.
-	const known = new Map(dirs.map(existingPart).map((dir) => [identity(dir), dir]));
-	return [...new Set([...names, ...names.map((name) => belowKnownDir(name, known))])];
+	// A directory that does not exist yet (`~/.agents`) is known by the one it would lie in. That may be
+	// the repository under another path: both count, or the rules of one of them would miss the file.
+	const known = new Map<string, string[]>();
+	for (const dir of dirs.map(existingPart)) {
+		const id = identity(dir);
+		if (id !== undefined) known.set(id, [...(known.get(id) ?? []), dir]);
+	}
+	return [...new Set([...names, ...names.flatMap((name) => belowKnownDir(name, known))])];
 }
 
 /** The names of the file that Pi's `tool` opens for `path` (fileNames). Throws where fileNames and piPath do. */

@@ -296,23 +296,48 @@ describe("capture as a process", () => {
 		assertNoSecrets(JSON.stringify(line));
 	});
 
+	/** probe.sh under bash, which is macOS's /bin/sh, with a PATH that starts with `first` and is about `length` characters long. */
+	function probe(home: string, form: string, length: number, first = "/usr/bin:/bin"): Promise<{ status: number | null; stderr: string }> {
+		return new Promise((done) => {
+			const child = spawn("bash", [PROBE, "sessionStart", form], { cwd: home, env: { HOME: home, PATH: `${first}:${"/x".repeat(length / 2)}`, SHELL: "/bin/zsh" } });
+			let stderr = "";
+			child.stderr.on("data", (chunk) => (stderr += chunk));
+			child.stdin.end(JSON.stringify(PAYLOADS.beforeSubmitPrompt));
+			child.on("close", (status) => done({ status, stderr }));
+		});
+	}
+
 	it("probe.sh keeps every line whole when the four probes start at the same moment", async () => {
 		const home = scratch();
 		const forms = ["absolute", "relative", "tilde", "home-variable"];
-		const runs = [...forms, ...forms, ...forms].map(
-			(form) =>
-				new Promise<number | null>((done) => {
-					// bash (macOS's /bin/sh) writes a line longer than 4096 bytes in pieces: the case of 17.11.2026.
-					const child = spawn("bash", [PROBE, "sessionStart", form], { cwd: home, env: { HOME: home, PATH: `/usr/bin:/bin:${"/x".repeat(4000)}`, SHELL: "/bin/zsh" } });
-					child.stdin.end(JSON.stringify(PAYLOADS.beforeSubmitPrompt));
-					child.on("close", done);
-				}),
-		);
-		assert.deepEqual(await Promise.all(runs), runs.map(() => 0));
+		// bash writes a line longer than 4096 bytes in pieces: the case of 17.11.2026.
+		const runs = await Promise.all([...forms, ...forms, ...forms].map((form) => probe(home, form, 8000)));
+		assert.deepEqual(runs, runs.map(() => ({ status: 0, stderr: "" })));
 		const lines = logLines(home);
 		assert.equal(lines.length, 12, "every probe wrote exactly one line that parses");
 		assert.deepEqual([...new Set(lines.map((line) => line.probe))].sort(), [...forms].sort());
 		assert.ok(!existsSync(join(home, ".local/state/weaver/cursor/capture.lock")), "the lock is gone");
+	});
+
+	it("probe.sh writes a whole line when processes end while it writes", async () => {
+		// Under load the shell hears late that a process ended, and bash 3.2 then drops the rest of what
+		// it writes into a full pipe. This `date` does not wait for that: it sends the shells that called
+		// it the same signal for as long as they run (red in 26 of 30 runs with the script before 31.12.2026).
+		const home = scratch();
+		const bin = join(home, "bin");
+		mkdirSync(bin);
+		const date = `#!/bin/sh
+for shell in $PPID $(ps -o ppid= -p $PPID); do
+  (i=0; while [ $i -lt 1000000 ] && kill -CHLD $shell; do i=$((i + 1)); done) >/dev/null 2>&1 &
+done
+exec /bin/date "$@"
+`;
+		writeFileSync(join(bin, "date"), date, { mode: 0o755 });
+		// Longer than a pipe holds (64 KiB), so that writing the line into one would have to wait.
+		const run = await probe(home, "absolute", 200_000, `${bin}:/usr/bin:/bin`);
+		assert.deepEqual(run, { status: 0, stderr: "" });
+		const [line] = logLines(home);
+		assert.equal(String(line.PATH).length, `${bin}:/usr/bin:/bin:`.length + 200_000);
 	});
 });
 

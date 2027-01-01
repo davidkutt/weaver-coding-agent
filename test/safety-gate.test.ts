@@ -26,6 +26,8 @@ tree.link("repo/shortcut", "docs");
 tree.link("repo/linked", "../outside");
 tree.link("repo/ext", "../outside");
 tree.link("repo/loop", "loop");
+tree.link("repo/gitlink", ".git");
+tree.link("repo/pilink", ".pi");
 const repo = join(tree.root, "repo");
 
 // The gate takes the harness directories from the environment when it is loaded.
@@ -116,6 +118,19 @@ describe("safety gate: the file Pi opens", () => {
 		await blocks("edit", `/.vol/${dev}/${ino}`, "repo/docs/locked.md", /cannot tell which file/);
 	});
 
+	it("in the home directory under macOS's other path keeps its rules and the harness, also while ~/.agents is missing", macOS, () => {
+		tree.file("home/.pi/protect.json", JSON.stringify({ write: ["locked.md"], read: ["holdout.jsonl"] }));
+		assert.ok(!existsSync(join(tree.root, "home/.agents")));
+		const home = `${tree.root}/home`;
+		for (const [cwd, other] of [[`/System/Volumes/Data${home}`, home], [home, `/System/Volumes/Data${home}`]]) {
+			const inHome = loadGate(cwd);
+			for (const path of ["locked.md", `${cwd}/locked.md`, `${other}/locked.md`]) assert.match(inHome.reason("write", path) ?? "passed", /write: locked\.md/, path);
+			for (const path of ["holdout.jsonl", `${other}/holdout.jsonl`]) assert.match(inHome.reason("read", path) ?? "passed", /read: holdout\.jsonl/, path);
+			for (const path of [".agents/skills/x/SKILL.md", `${other}/.agents/skills/x/SKILL.md`]) assert.match(inHome.reason("write", path) ?? "passed", /part of the agent harness/, path);
+			assert.equal(inHome.reason("write", `${other}/notes.md`), undefined);
+		}
+	});
+
 	it("blocks a path that does not tell which file it is", () => {
 		assert.match(gate.reason("write", "file://host/x") ?? "", /cannot tell which file file:\/\/host\/x is/);
 	});
@@ -181,6 +196,22 @@ describe("safety gate: the file a shell command writes or reads", () => {
 		assert.match(gate.command("echo x > docs/STRA\u1E9EE.md") ?? "passed", /protected by \.pi\/protect\.json/);
 		const { dev, ino } = statSync(join(repo, "docs/locked.md"), { bigint: true });
 		assert.match(gate.command(`echo x > /.vol/${dev}/${ino}`) ?? "passed", /redirect would write \/\.vol\/\d+\/\d+ does not tell which file it is/);
+	});
+
+	// The shell shortens these before it opens the file: `${X}` without a value to nothing, `[cc…]` to one letter.
+	const unset = "${X}".repeat(1200);
+	const changes = (path: string) => [...writes(path), `rm ${path}`, `mv ${path} old`, `mv src/app.ts ${path}`];
+
+	it("blocks a long word that the shell shortens to a protected file behind a link", () => {
+		for (const path of [`gitlink/${unset}config`, `gitlink/[${"c".repeat(5000)}]onfig`, `pilink/${unset}gate.json`, `shortcut/new/${unset}a.md`]) {
+			for (const command of changes(path)) assert.match(gate.command(command) ?? "passed", /^Blocked by safety-gate/, command.slice(0, 60));
+		}
+	});
+
+	it("blocks such a word under macOS's other path to the repository and the harness", macOS, () => {
+		for (const path of [`${repo}/docs/new/${unset}a.md`, `${tree.root}/home/.claude/${unset}settings.json`, `${tree.root}/home/.agents/${unset}x.md`]) {
+			for (const command of changes(`/System/Volumes/Data${path}`)) assert.match(gate.command(command) ?? "passed", /^Blocked by safety-gate/, command.slice(0, 60));
+		}
 	});
 
 	it("leaves everything else alone", () => {
